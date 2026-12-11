@@ -1,4 +1,4 @@
-// QEMU (user-mode, x86-64) TCG plugin that writes a BPTRACE1 branch trace of a real program.
+// QEMU (user-mode, x86-64 or RISC-V) TCG plugin that writes a BPTRACE1 branch trace of a real program.
 // Each translated instruction is decoded once with Capstone; an exec callback on every
 // instruction gives the retired-instruction count and resolves the direction/target of the
 // previous branch from the next executed PC. Single-threaded guests only.
@@ -36,6 +36,7 @@ struct Info {
     uint8_t nR = 0, nW = 0; uint16_t r[kMaxR], w[kMaxW];   // canonical registers read / written
     uint64_t lastAddr = 0; int64_t stride = 0; bool seenLoad = false;  // stride predictor state (loads)
     int64_t lastBr = -1;                                                 // previous dynamic instance (branches)
+    uint64_t stTarget = 0;                                               // static target of a RISC-V conditional branch
 };
 
 #pragma pack(push, 1)
@@ -181,7 +182,7 @@ static void onExec(unsigned int, void *ud) {
     Info *in = static_cast<Info *>(ud);
     if (pending) {
         bool taken = pending->type != BR_COND || in->pc != pending->pc + pending->len;
-        writer->put(BrRec{pending->pc, taken ? in->pc : 0, (uint32_t)since, (uint8_t)pending->type,
+        writer->put(BrRec{pending->pc, taken ? in->pc : pending->stTarget, (uint32_t)since, (uint8_t)pending->type,
                           (uint8_t)taken, 0});
         if (depf && pending->type == BR_COND) fwrite(&pendingDep, sizeof pendingDep, 1, depf);
         since = 0; nbr++; ncond += pending->type == BR_COND;
@@ -197,12 +198,51 @@ static void onExec(unsigned int, void *ud) {
     if (recorded >= maxInst) { finish(); _exit(0); }
 }
 
+// RISC-V (RV64GC) control-transfer classification, decoded directly from the encoding.
+// Calls/returns follow the standard link-register convention (x1/ra or x5/t0).
+static bool isRiscv = false;
+static int8_t riscvType(const uint8_t *b, int len, uint64_t pc, uint64_t *stTarget) {
+    auto link = [](unsigned r) { return r == 1 || r == 5; };
+    if (len == 4) {
+        uint32_t x = b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24;
+        unsigned op = x & 0x7f, rd = (x >> 7) & 31, rs1 = (x >> 15) & 31;
+        if (op == 0x63) {
+            int64_t imm = ((x >> 31) & 1) << 12 | ((x >> 7) & 1) << 11 | ((x >> 25) & 0x3f) << 5 | ((x >> 8) & 0xf) << 1;
+            *stTarget = pc + (uint64_t)((imm ^ 0x1000) - 0x1000);
+            return BR_COND;
+        }
+        if (op == 0x6f) return link(rd) ? BR_CALL : BR_JUMP;
+        if (op == 0x67) {
+            if (rd == 0 && link(rs1)) return BR_RET;
+            return link(rd) ? BR_IND_CALL : BR_IND_JUMP;
+        }
+        return -1;
+    }
+    uint16_t x = (uint16_t)(b[0] | b[1] << 8);
+    unsigned q = x & 3, f3 = x >> 13, rs1 = (x >> 7) & 31, rs2 = (x >> 2) & 31;
+    if (q == 1 && f3 == 5) return BR_JUMP;                       // c.j
+    if (q == 1 && (f3 == 6 || f3 == 7)) {                        // c.beqz / c.bnez
+        int64_t off = ((x >> 12) & 1) << 8 | ((x >> 10) & 3) << 3 | ((x >> 5) & 3) << 6 | ((x >> 3) & 3) << 1 | ((x >> 2) & 1) << 5;
+        *stTarget = pc + (uint64_t)((off ^ 0x100) - 0x100);
+        return BR_COND;
+    }
+    if (q == 2 && f3 == 4 && rs2 == 0 && rs1 != 0) {
+        if (!((x >> 12) & 1)) return link(rs1) ? BR_RET : BR_IND_JUMP;  // c.jr
+        return BR_IND_CALL;                                      // c.jalr (links x1)
+    }
+    return -1;
+}
+
 static Info *decode(struct qemu_plugin_insn *insn) {
     uint64_t pc = qemu_plugin_insn_vaddr(insn);
     auto it = infos.find(pc);
     if (it != infos.end()) return it->second.get();
     auto info = std::make_unique<Info>();
     info->pc = pc; info->len = (uint8_t)qemu_plugin_insn_size(insn); info->type = -1;
+    if (isRiscv) {
+        info->type = riscvType((const uint8_t *)qemu_plugin_insn_data(insn), info->len, pc, &info->stTarget);
+        Info *p = info.get(); infos[pc] = std::move(info); return p;
+    }
     cs_insn *ci;
     if (cs_disasm(cs, (const uint8_t *)qemu_plugin_insn_data(insn), info->len, pc, 1, &ci) == 1) {
         cs_detail *d = ci->detail;
@@ -250,8 +290,9 @@ static void onTrans(qemu_plugin_id_t, struct qemu_plugin_tb *tb) {
 
 static void onExit(qemu_plugin_id_t, void *) { finish(); }
 
-extern "C" QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_t *,
+extern "C" QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_t *qi,
                                                       int argc, char **argv) {
+    isRiscv = qi && qi->target_name && !strncmp(qi->target_name, "riscv", 5);
     const char *out = "trace.bpt", *deps = nullptr;
     for (int i = 0; i < argc; i++) {
         if (!strncmp(argv[i], "out=", 4)) out = argv[i] + 4;
@@ -262,6 +303,7 @@ extern "C" QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const
     if (cs_open(CS_ARCH_X86, CS_MODE_64, &cs) != CS_ERR_OK) return -1;
     cs_option(cs, CS_OPT_DETAIL, CS_OPT_ON);
     writer = new TraceWriter(out);
+    if (deps && isRiscv) { fprintf(stderr, "deps= is only supported for x86-64\n"); return -1; }
     if (deps) {
         depf = fopen(deps, "wb");
         if (!depf) { perror(deps); return -1; }

@@ -8,3 +8,8 @@ tools/ptrace_tracer
 gem5_ext/workloads/kernels
 gem5_runs/*/m5out*
 __pycache__/
+workloads/embedded/embench-iot/
+workloads/embedded/coremark/
+workloads/embedded/bin*/
+workloads/embedded/gen/
+.abacus.donotdelete

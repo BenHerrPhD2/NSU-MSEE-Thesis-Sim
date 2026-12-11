@@ -19,7 +19,7 @@ enum BrType : uint8_t {
 #pragma pack(push, 1)
 struct BrRec {
     uint64_t pc;
-    uint64_t target;    // next PC if taken (0 if unknown)
+    uint64_t target;    // next PC if taken (0 if unknown); RISC-V traces also give the static target of a not-taken conditional
     uint32_t ninst;     // retired instructions since previous record, including this branch
     uint8_t type;
     uint8_t taken;

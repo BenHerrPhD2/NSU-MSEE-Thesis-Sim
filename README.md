@@ -366,3 +366,20 @@ scripts/gen_qemu_traces.sh`).
 - **Limits.** This is a trace analysis only: no timing, no runahead engine model, and no MPKI change claimed.
   Chains crossing more than 4096 instructions or 255 nodes are truncated. The stride predictor is
   last-address + last-stride with unlimited entries, which is optimistic.
+
+### 10. Embedded study (Embench-IoT + CoreMark on RISC-V, 64 B – 8 KB predictors)
+
+The project focus moved to embedded processors; the report's embedded revision is based on this section.
+
+| Step | Command | Output |
+|---|---|---|
+| Fetch workloads | `git clone --depth 1 https://github.com/embench/embench-iot workloads/embedded/embench-iot` and `git clone --depth 1 https://github.com/eembc/coremark workloads/embedded/coremark` | git-ignored |
+| Build (RV64GC static, needs `gcc-riscv64-linux-gnu`) | `SCALE=4 scripts/build_embedded.sh`; `SCALE=4 OPT=-Os SUFFIX=_Os scripts/build_embedded.sh` | `workloads/embedded/bin*/` |
+| Trace (needs `qemu-user`, `libcapstone-dev`, `libglib2.0-dev`; `make tools/libqemu_branch.so`) | `scripts/gen_embedded_traces.sh` | `traces/embedded/{eval,prof,os}_<bench>.bpt` (≈2.6 GB, 20M-instruction cap) |
+| Simulate | `make bin/embsim`; `python3 scripts/exp_embedded.py` | `results/embedded_summary.md`, `results/embedded_raw.csv`, `results/embedded_*.png` |
+
+- `tools/qemu_branch_plugin.cc` now decodes RISC-V control transfers (conditional branches, `jal`/`jalr` calls/returns via x1/x5) and stores the static target of not-taken conditionals.
+- `bin/embsim` simulates nt, BTFN, bimodal, gshare and TAGE-lite with optional loop predictor, profile-hinted loop predictor, profile bias hints and a scaled-down Plan 1 corrector; every bit of state is charged inside the budget (`--cfg family:B=bits[:loop=4][:loophint=1][:bias=0.99][:corr=1][:theta=n]`).
+- `EMB_SEED` reseeds inputs at run time so profile and evaluation runs share the same binary; it only changes data for crc32, matmult-int, tarfind, wikisort and CoreMark.
+- Headline (geomean conditional MPKI, -O2): BTFN 20.7; 1 KB gshare 5.16, TAGE-lite 2.20, TAGE-lite + 4-entry loop predictor 1.26. Loop predictor −30 to −43% at all budgets; bias hints help only at 64–256 B; the corrector is neutral-to-negative on TAGE-lite.
+- Limits: functional only (no timing), direction only, RV64 rather than RV32, cold 1–20M-instruction runs.

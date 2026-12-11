@@ -1,6 +1,8 @@
 CXX ?= g++
 CXXFLAGS ?= -O3 -march=native -std=c++17 -Wall -Wextra -Wno-unused-parameter
-all: bin/bpsim tools/champsim2bpt tools/libqemu_branch.so bin/gen_synthetic bin/mkhints
+all: bin/bpsim tools/champsim2bpt tools/libqemu_branch.so bin/gen_synthetic bin/mkhints bin/embsim
+bin/embsim: src/embsim.cc src/predictors.h src/trace.h
+	@mkdir -p bin; $(CXX) $(CXXFLAGS) -o $@ src/embsim.cc
 bin/bpsim: src/sim.cc src/predictors.h src/trace.h
 	@mkdir -p bin; $(CXX) $(CXXFLAGS) -o $@ src/sim.cc
 bin/mkhints: tools/mkhints.cc src/predictors.h src/trace.h
