@@ -1,0 +1,16 @@
+# mkhints budget=32KB top=64 profile_misses=214269 selected_pc_misses=213865 files=traces/qemu_v2/tune_sort_lines.bpt 
+# pc mode k p0 p1 p2 p3 table mask nsparse sparse...  (validation_gain samples)
+4000009b61 0 0 0 0 0 0 0 0 8 821 233 323 993 33 378 34 387   # gain=0 samples=16022 profile_misses=158382
+40029b7d13 0 0 0 0 0 0 0 0 8 21 20 22 18 26 17 24 19   # gain=0 samples=16453 profile_misses=38778
+4000009b7c 0 0 0 0 0 0 0 0 8 53 59 92 58 167 37 74 149   # gain=0 samples=16240 profile_misses=4128
+4000009be7 0 0 0 0 0 0 0 0 8 41 59 35 40 56 58 74 92   # gain=0 samples=17560 profile_misses=3849
+4000009ae8 0 0 0 0 0 0 0 0 8 18 42 33 28 36 30 20 25   # gain=0 samples=25001 profile_misses=3391
+4000009ca4 2 4 477 92 707 831 28907 65535 8 871 477 32 596 817 889 804 816   # gain=19 samples=4308 profile_misses=2173
+40029b7d43 0 0 0 0 0 0 0 0 8 26 24 16 34 52 32 28 19   # gain=0 samples=19644 profile_misses=1796
+40029b8191 0 0 0 0 0 0 0 0 8 57 41 56 131 134 119 39 55   # gain=0 samples=6914 profile_misses=443
+40029b779a 0 0 0 0 0 0 0 0 8 1022 1013 1021 1004 1012 1020 1019 995   # gain=0 samples=19351 profile_misses=413
+40029b7a07 1 1 7 0 0 0 2 3 8 1022 1021 1013 1012 1004 1003 995 994   # gain=12 samples=586 profile_misses=191
+4000009ba3 0 0 0 0 0 0 0 0 8 17 18 25 28 21 52 39 70   # gain=0 samples=8192 profile_misses=111
+4000009b35 0 0 0 0 0 0 0 0 8 17 22 18 39 41 37 19 34   # gain=0 samples=8191 profile_misses=83
+40029b7dad 0 0 0 0 0 0 0 0 8 162 172 787 154 64 20 27 126   # gain=0 samples=1978 profile_misses=73
+4000009c17 0 0 0 0 0 0 0 0 8 16 17 19 18 70 73 65 58   # gain=0 samples=8616 profile_misses=54

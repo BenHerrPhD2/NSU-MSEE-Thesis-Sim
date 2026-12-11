@@ -1,0 +1,30 @@
+Global frequency set at 1000000000000 ticks per second
+warn: rounding error > tolerance
+    58.207661 rounded to 58
+warn: rounding error > tolerance
+    58.207661 rounded to 58
+warn: No dot file generated. Please install pydot to generate the dot file and pdf.
+warn: rounding error > tolerance
+    58.207661 rounded to 58
+src/base/statistics.hh:279: warn: One of the stats is a legacy stat. Legacy stat is a stat that does not belong to any statistics::Group. Legacy stat is deprecated.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:32] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:8] into equal-sized buckets. Rounding up.
+src/base/remote_gdb.cc:418: warn: Sockets disabled, not accepting gdb connections
+gem5 Simulator System.  https://www.gem5.org
+gem5 is copyrighted software; use the --copyright option for details.
+
+gem5 version 26.0.0.0
+gem5 compiled Dec 11 2026 18:52:49
+gem5 started Dec 11 2026 18:56:18
+gem5 executing on chatllm-computer-70c509370-7d54748c94-wblsq, pid 35100
+command line: /home/ubuntu/gem5/build/X86/gem5.opt -d gem5_runs/plan1 gem5_ext/run_gem5.py --variant plan1 --budget-kb 32 gem5_ext/workloads/kernels
+
+info: Standard input is not a terminal, disabling listeners.
+src/sim/syscall_emul.cc:86: warn: ignoring syscall set_robust_list(...)
+src/sim/syscall_emul.cc:86: warn: ignoring syscall rseq(...)
+src/sim/syscall_emul.hh:1123: warn: readlink() called on '/proc/self/exe' may yield unexpected results in various settings.
+      Returning '/home/ubuntu/branch_predictor_prototype/gem5_ext/workloads/kernels'
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/syscall_emul.cc:86: warn: ignoring syscall mprotect(...)
+2503792558
+Exiting @ tick 21425268500 because exiting with last active thread context

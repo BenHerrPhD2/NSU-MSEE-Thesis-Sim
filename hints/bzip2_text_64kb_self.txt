@@ -1,0 +1,5 @@
+# mkhints budget=64KB top=64 profile_misses=7255 selected_pc_misses=7108 files=traces/qemu_v2/bzip2_text.bpt 
+# pc mode k p0 p1 p2 p3 table mask nsparse sparse...  (validation_gain samples)
+4002860f40 0 0 0 0 0 0 0 0 8 31 436 424 402 448 418 406 430   # gain=0 samples=16253 profile_misses=6758
+40029ba351 0 0 0 0 0 0 0 0 8 79 169 163 145 139 157 80 92   # gain=0 samples=3581 profile_misses=222
+4002860f29 0 0 0 0 0 0 0 0 8 1023 1022 1021 1020 1019 1018 1017 1016   # gain=0 samples=16257 profile_misses=128

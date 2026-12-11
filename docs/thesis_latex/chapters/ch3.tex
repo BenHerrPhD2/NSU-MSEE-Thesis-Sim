@@ -1,0 +1,159 @@
+\chapter{Methodology}\label{ch3}
+
+\section{Workloads}\label{s3-1}
+
+\begin{itemize}
+  \item \textbf{Benchmarks.}
+Embench-IoT 2.x, all 19 programs in the suite, plus EEMBC CoreMark (performance run): 20 benchmarks in total \cite{embench,coremark}.
+  \item \textbf{Compilation.}
+Cross-compiled with GCC 12.2 for
+
+\textbf{RV64GC}
+(
+
+\code{-march=\allowbreak{}rv64gc -mabi=\allowbreak{}lp64d}
+), statically linked, at
+
+\code{-O2}
+(main study) and
+
+\code{-Os}
+(sensitivity). Embench was built at scale factor 4. Script:
+
+\code{scripts/\allowbreak{}build\_\allowbreak{}embedded.\allowbreak{}sh}
+.
+  \item \textbf{Inputs.}
+A small runtime hook (
+
+\code{EMB\_\allowbreak{}SEED}
+) reseeds the benchmark's random generator, so profile and evaluation runs use the
+
+\emph{same binary}
+(same PCs) with different data. The seed changes input data only for crc32, matmult-int, tarfind, wikisort, and CoreMark. For the other 15 benchmarks the profile run is identical to the evaluation run, so profile-guided results for them are an
+
+\textbf{upper bound}
+. The five honestly seeded benchmarks are referred to as the
+
+\emph{seeded subset}
+and are reported separately (Sections~\ref{s4-4} and \ref{s5-2}--\ref{s5-5}).
+\end{itemize}
+
+\section{Tracing}\label{s3-2}
+
+The QEMU user-mode branch-tracing plugin from the earlier study was extended to RISC-V. It classifies conditional branches, \code{jal}/\code{jalr} calls and returns (via link registers x1/x5), and records the static target of not-taken conditionals so the simulator can tell backward from forward branches. Each trace covers the first 20M instructions. CoreMark reaches the cap; the other benchmarks run 1--19M instructions to completion. Script: \code{scripts/\allowbreak{}gen\_\allowbreak{}embedded\_\allowbreak{}traces.\allowbreak{}sh}.
+
+\section{The embsim simulator and predictor families}\label{s3-3}
+
+The simulator, \code{bin/\allowbreak{}embsim} (source \code{src/\allowbreak{}embsim.\allowbreak{}cc}), is a functional, trace-driven model of embedded-sized direction predictors. Table~\ref{t3-1} lists the predictor families and add-ons it implements.
+
+\begingroup\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{xltabular}{\linewidth}{@{}>{\hsize=0.567\hsize}L>{\hsize=1.433\hsize}L@{}}
+\caption{Predictor families and add-ons simulated in embsim.}\label{t3-1}\\
+\toprule
+\textbf{Family} & \textbf{Description} \\
+\midrule
+\endfirsthead
+\multicolumn{2}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Family} & \textbf{Description} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\code{nt}, \code{btfn} & Static not-taken; static backward-taken/forward-not-taken. No storage. \\
+\code{bimodal} & PC-indexed 2-bit counters. \\
+\code{gshare} & Global history XOR PC, 2-bit counters; the history register is charged. \\
+\code{tage} (TAGE-lite) & Bimodal base plus 2--4 tagged tables with geometric history lengths (for example, 1 KB = bimodal 1,024 + 3\texttimes{}169 entries at histories 4/11/32, 8-bit tags = 8,168 bits). Sized to the largest configuration that fits. \\
+\code{+loop=\allowbreak{}4} & 4-entry fully associative loop predictor on backward branches (156 bits). \\
+\code{+loophint} & Loop predictor allocated only for profile-identified constant-trip loops, with the profiled trip count preinstalled. \\
+\code{+bias=\allowbreak{}0.\allowbreak{}99} & Profile-guided static hint bit for branches with $\geq$64 profile executions and $\geq$99\% bias. Hinted branches bypass the dynamic tables. Hint bits live in the instruction encoding and are not charged. \\
+\code{+corr=\allowbreak{}1} & The Plan 1 sparse confidence-gated corrector scaled down (16\texttimes{}2 admission table, 4 perceptron entries, 64-bit history window), costing 1,260 bits. \\
+\end{xltabular}
+\endgroup
+
+For the 1 KB TAGE-lite configuration, the storage actually used is \code{tage bim1024 169@4 169@11 169@32 tag8} = 8,168 bits. With \code{loop=\allowbreak{}4}, the base shrinks to 8,020 bits and the loop predictor takes 156 bits.
+
+\section{Storage budgets and accounting}\label{s3-4}
+
+\textbf{Budget rule.} Every table, tag, counter, history register, loop-predictor field, and corrector field is charged inside the stated budget, and the base predictor shrinks to pay for add-ons. The budgets are 512, 2,048, 8,192, 32,768, and 65,536 bits (64 B, 256 B, 1 KB, 4 KB, 8 KB). Together with the static baselines at 0 B, these bracket every core in Table~\ref{t2-2}.
+
+\section{Static hints and profiles}\label{s3-5}
+
+Two kinds of profile-guided static information are modelled. \textbf{Bias hints} (\code{+bias=\allowbreak{}0.\allowbreak{}99}) mark branches that executed at least 64 times in the profile and were at least 99\% biased. A hinted branch is predicted statically in its hinted direction and bypasses the dynamic tables. \textbf{Loop hints} (\code{+loophint}) restrict loop-predictor allocation to profile-identified constant-trip loops and preinstall the profiled trip count. Both kinds of hint are assumed to live in the instruction encoding and are not charged against the budget. Because they are part of the code, hints survive any loss of predictor state (Section~\ref{s5-2}).
+
+As described in Section~\ref{s3-1}, the profile is genuinely different from the evaluation input only for the five seeded benchmarks. Suite-wide hint results are therefore optimistic, and the seeded subset is the honest estimate throughout.
+
+\section{Metrics and cycle model}\label{s3-6}
+
+\textbf{Metric.} Conditional-direction mispredictions per 1,000 instructions (MPKI), cold start, full trace. The suite figure is the geometric mean over the 20 benchmarks. Arithmetic means appear in \code{results/\allowbreak{}embedded\_\allowbreak{}summary.\allowbreak{}md} because a few high-MPKI benchmarks dominate them.
+
+\textbf{Cycle model (assumption).} QEMU traces have no timing, so cycle impact is estimated with a linear model,
+
+\$\$\textbackslash{}mathrm\{CPI\} = \textbackslash{}mathrm\{CPI\}\_0 + \textbackslash{}frac\{\textbackslash{}mathrm\{MPKI\}\}\{1000\} \textbackslash{}times \textbackslash{}text\{penalty\},\$\$
+
+for three illustrative core classes (Table~\ref{t3-2}). The penalties are chosen to be in line with Section~\ref{s2-3}, not taken from any one core's documentation.
+
+\begingroup\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{@{}lrr@{}}
+\caption{Assumed core classes for the cycle model.}\label{t3-2}\\
+\toprule
+\textbf{Core class} & \textbf{CPI\textsubscript{0}} & \textbf{Penalty (cycles)} \\
+\midrule
+\endfirsthead
+\multicolumn{3}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Core class} & \textbf{CPI\textsubscript{0}} & \textbf{Penalty (cycles)} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+2--3-stage MCU & 1.0 & 2 \\
+4--5-stage in-order & 1.0 & 3 \\
+8--9-stage dual-issue & 0.7 & 7 \\
+\end{longtable}
+\endgroup
+
+This model ignores taken-branch fetch bubbles, BTB misses, and returns. Energy is not modelled. The only energy-related metric is the number of predictor bits read per prediction (Sections~\ref{s4-7} and \ref{s5-9}).
+
+\section{Simulator extensions for the follow-up experiments}\label{s3-7}
+
+The follow-up experiments in Chapter~\ref{ch5} required new \code{embsim} options, summarised in Table~\ref{t3-3}. These changes are in the prototype repository but are not yet committed (Appendix~\ref{appC}).
+
+\begingroup\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{xltabular}{\linewidth}{@{}>{\hsize=1.192\hsize}L>{\hsize=0.267\hsize}L>{\hsize=1.541\hsize}L@{}}
+\caption{Simulator options added for experiments E6, E7, E7b and E8.}\label{t3-3}\\
+\toprule
+\textbf{Option} & \textbf{Exp.} & \textbf{Behaviour} \\
+\midrule
+\endfirsthead
+\multicolumn{3}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Option} & \textbf{Exp.} & \textbf{Behaviour} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\code{flush=\allowbreak{}N} & E6 & Clears every dynamic table and the history register every N instructions; hints stored in the instruction encoding survive. \\
+\code{retain=\allowbreak{}loop} & E7 & Keeps the 156-bit loop predictor through each reset, while TAGE/bimodal tables and global history are still wiped. The loop bits count against the budget as before. \\
+\code{retain=\allowbreak{}loop+hist+bim+tagged} & E7b & Selects which parts survive a flush: loop predictor, global history register, TAGE base bimodal, TAGE tagged tables. \\
+\code{rbim=\allowbreak{}N} & E7b & A separate N-entry 2-bit ``seed'' bimodal (2N bits, taken from the budget), kept powered, updated on every branch, and copied into the base table after each flush. \\
+\code{--other}, \code{--other-profile}, \code{--mt QA,\allowbreak{}QB,\allowbreak{}CTX} & E8 & Two-task mode: interleaves task A (QA instructions) with task B (QB instructions) under context-switch policy CTX. \\
+\end{xltabular}
+\endgroup
+
+The flush is a deliberately crude model of state loss. It stands in for deep sleep with the predictor power-gated, interrupt handlers, RTOS task switches, and secure/non-secure world changes. Retention is modelled as perfect: retained bits keep their values and are counted against the budget, but their leakage is not modelled.
+
+\section{Evidence labels}\label{s3-8}
+
+The reproduction commands and scripts are listed in Appendix~\ref{appC}. Claims in Chapter~\ref{ch5} carry evidence labels, following the follow-up analysis:
+
+\begin{itemize}
+  \item \evlabel{Measured}
+: trace-driven simulation in this thesis (embsim, 20 Embench-IoT/CoreMark RV64 workloads).
+  \item \evlabel{Literature}
+: published work found in a targeted search.
+  \item \evlabel{Hypothesis}
+: plausible but not tested in this thesis.
+  \item \evlabel{Estimate}
+: a back-of-envelope figure that was not modelled.
+\end{itemize}

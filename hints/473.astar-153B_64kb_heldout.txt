@@ -1,0 +1,19 @@
+# mkhints budget=64KB top=64 profile_misses=847191 selected_pc_misses=847116 files=traces/champsim/473.astar-42B.bpt 
+# pc mode k p0 p1 p2 p3 table mask nsparse sparse...  (validation_gain samples)
+4071b9 0 0 0 0 0 0 0 0 8 24 816 692 64 839 25 197 378   # gain=0 samples=16267 profile_misses=113635
+407169 0 0 0 0 0 0 0 0 8 17 18 23 19 730 22 1020 20   # gain=0 samples=16267 profile_misses=89152
+407111 0 0 0 0 0 0 0 0 8 22 18 25 16 21 33 36 512   # gain=0 samples=16267 profile_misses=82673
+407213 0 0 0 0 0 0 0 0 8 18 19 20 17 30 23 32 31   # gain=0 samples=16357 profile_misses=82221
+407207 0 0 0 0 0 0 0 0 8 17 18 22 21 28 23 482 29   # gain=0 samples=16267 profile_misses=73386
+406fc7 0 0 0 0 0 0 0 0 8 21 16 38 1001 28 25 896 223   # gain=0 samples=16267 profile_misses=66154
+407075 0 0 0 0 0 0 0 0 8 19 17 18 24 30 429 543 25   # gain=0 samples=16794 profile_misses=55556
+407069 0 0 0 0 0 0 0 0 8 16 17 18 23 25 24 22 531   # gain=0 samples=16267 profile_misses=50211
+4070bd 0 0 0 0 0 0 0 0 8 21 32 740 659 90 43 18 374   # gain=0 samples=16267 profile_misses=47595
+407017 0 0 0 0 0 0 0 0 8 22 21 33 20 858 223 350 637   # gain=0 samples=16267 profile_misses=40558
+40711d 0 0 0 0 0 0 0 0 8 18 17 19 22 21 968 683 484   # gain=0 samples=17328 profile_misses=35216
+407175 0 0 0 0 0 0 0 0 8 18 19 26 16 20 31 957 29   # gain=0 samples=16398 profile_misses=33269
+407023 0 0 0 0 0 0 0 0 8 17 26 19 18 25 24 20 16   # gain=0 samples=17176 profile_misses=25090
+406fd3 0 0 0 0 0 0 0 0 8 16 24 166 23 306 806 767 17   # gain=0 samples=16588 profile_misses=20071
+4070c9 0 0 0 0 0 0 0 0 8 19 18 26 20 17 16 30 25   # gain=0 samples=16261 profile_misses=16161
+4071c5 0 0 0 0 0 0 0 0 8 16 19 21 20 24 552 25 906   # gain=0 samples=17869 profile_misses=15542
+40725c 0 0 0 0 0 0 0 0 8 503 493 449 455 370 677 878 567   # gain=0 samples=16267 profile_misses=626

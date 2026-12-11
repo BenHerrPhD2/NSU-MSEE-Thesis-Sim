@@ -1,0 +1,29 @@
+\chapter{Server-Class Results from the Earlier Study}\label{appA}
+
+The earlier study evaluated three ideas against a 32--64 KB TAGE-SC-L-style baseline on 12 SPEC CPU2006-derived ChampSim traces, 7 real x86-64 programs traced under QEMU, and 3 synthetic patterns. The details remain in \code{branch\_\allowbreak{}predictor\_\allowbreak{}prototype/\allowbreak{}results/\allowbreak{}summary.\allowbreak{}md} and \code{results/\allowbreak{}followup\_\allowbreak{}summary.\allowbreak{}md}. Table~\ref{tA-1} is included for reference.
+
+\begingroup\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{xltabular}{\linewidth}{@{}>{\hsize=1.034\hsize}L>{\hsize=1.034\hsize}L>{\hsize=0.932\hsize}L@{}}
+\caption{Server-class results from the earlier study.}\label{tA-1}\\
+\toprule
+\textbf{Experiment} & \textbf{Result on real programs} & \textbf{Verdict} \\
+\midrule
+\endfirsthead
+\multicolumn{3}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Experiment} & \textbf{Result on real programs} & \textbf{Verdict} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Plan 1 sparse confidence-gated corrector (3\% of a 32 KB budget) & Suite-mean MPKI change between \textminus{}0.04\% and +0.20\% at 32 / 64 KB; overrides 57--61\% correct; gem5 O3 run 0.4\% worse MPKI, 0.12\% lower IPC & No-go \\
+Bias-free history filtering (192 configurations) & ChampSim \textminus{}0.36\% / \textminus{}0.40\%, QEMU \textminus{}0.13\% / \textminus{}1.10\% & No gain \\
+Whisper-style offline hints & ChampSim \textminus{}0.05\% / +0.10\%, QEMU +0.71\% / +0.57\% & Within noise except two programs \\
+Offline Plan 1 map & ChampSim \textminus{}0.92\% / \textminus{}0.43\%, QEMU +0.92\% / +0.71\% (sqlite +5.4\%) & Helps only where profile and evaluation code overlap \\
+Runahead feasibility & 79\% of mispredictions depend on a stride-unpredictable load; 15\% have a short, repeatable chain & Runahead alone helps a minority \\
+\end{xltabular}
+\endgroup
+
+\tablenote{Percentages are mean per-trace MPKI reductions against the equal-budget baseline (positive = better), except the Plan 1 row, where a positive change means worse.}
+
+\textbf{Link to the embedded results.} Both settings point the same way. At large budgets, the remaining misses are data-dependent and resist more history. At embedded budgets, the gains come from basic structure (any dynamic state, loops, and storage efficiency), not from correlation tricks.

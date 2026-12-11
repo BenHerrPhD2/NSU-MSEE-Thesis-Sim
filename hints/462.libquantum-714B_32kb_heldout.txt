@@ -1,0 +1,4 @@
+# mkhints budget=32KB top=64 profile_misses=818 selected_pc_misses=806 files=traces/champsim/462.libquantum-1343B.bpt 
+# pc mode k p0 p1 p2 p3 table mask nsparse sparse...  (validation_gain samples)
+40144c 0 0 0 0 0 0 0 0 8 139 279 419 559 699 839 979 97   # gain=0 samples=16074 profile_misses=596
+40158e 0 0 0 0 0 0 0 0 8 139 279 419 559 699 839 979 85   # gain=0 samples=16065 profile_misses=210

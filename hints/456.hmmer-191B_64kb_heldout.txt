@@ -1,0 +1,13 @@
+# mkhints budget=64KB top=64 profile_misses=2620 selected_pc_misses=1956 files=traces/champsim/456.hmmer-88B.bpt 
+# pc mode k p0 p1 p2 p3 table mask nsparse sparse...  (validation_gain samples)
+46727f 1 1 0 0 0 0 0 1 8 346 752 354 947 476 660 655 1006   # gain=15 samples=1177 profile_misses=424
+4672c2 0 0 0 0 0 0 0 0 8 301 405 444 447 246 397 751 679   # gain=0 samples=646 profile_misses=273
+467359 0 0 0 0 0 0 0 0 8 16 22 24 817 551 922 583 483   # gain=0 samples=1289 profile_misses=256
+467364 0 0 0 0 0 0 0 0 8 18 16 24 26 22 991 756 31   # gain=0 samples=1043 profile_misses=171
+46737e 0 0 0 0 0 0 0 0 8 16 19 30 17 28 732 139 24   # gain=0 samples=741 profile_misses=166
+4672b3 0 0 0 0 0 0 0 0 8 114 530 889 416 387 237 509 718   # gain=0 samples=794 profile_misses=153
+46738d 0 0 0 0 0 0 0 0 8 18 19 23 28 16 22 160 20   # gain=0 samples=540 profile_misses=135
+467373 0 0 0 0 0 0 0 0 8 868 16 750 91 985 579 385 42   # gain=0 samples=855 profile_misses=121
+467270 0 0 0 0 0 0 0 0 8 543 33 74 861 28 676 130 627   # gain=0 samples=1289 profile_misses=115
+4673a7 0 0 0 0 0 0 0 0 8 86 1021 346 285 756 185 69 916   # gain=0 samples=260 profile_misses=78
+40a968 0 0 0 0 0 0 0 0 8 910 906 911 907 1023 1022 1021 1020   # gain=0 samples=1391 profile_misses=64

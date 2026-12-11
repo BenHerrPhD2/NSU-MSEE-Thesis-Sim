@@ -1,0 +1,8 @@
+# mkhints budget=64KB top=64 profile_misses=1359913 selected_pc_misses=1359913 files=traces/synthetic/syn_longcorr.bpt 
+# pc mode k p0 p1 p2 p3 table mask nsparse sparse...  (validation_gain samples)
+400100 0 0 0 0 0 0 0 0 8 861 475 460 635 820 491 191 325   # gain=0 samples=16067 profile_misses=779980
+400140 0 0 0 0 0 0 0 0 8 700 936 892 31 460 652 850 889   # gain=0 samples=16067 profile_misses=233570
+400200 0 0 0 0 0 0 0 0 8 166 726 529 666 789 742 483 514   # gain=0 samples=16234 profile_misses=97562
+400280 1 1 259 0 0 0 2 3 8 259 984 839 576 476 65 895 663   # gain=3262 samples=16234 profile_misses=97480
+400240 1 1 622 0 0 0 2 3 8 622 362 278 888 17 914 908 922   # gain=3855 samples=16234 profile_misses=97408
+400180 0 0 0 0 0 0 0 0 8 1023 1022 1021 1020 1019 1018 1017 1016   # gain=0 samples=16067 profile_misses=53913

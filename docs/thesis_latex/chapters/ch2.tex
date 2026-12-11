@@ -1,0 +1,124 @@
+\chapter{Background and Related Work}\label{ch2}
+
+\section{Conditional-branch direction prediction}\label{s2-1}
+
+A conditional-branch direction predictor guesses, at fetch time, whether a conditional branch will be taken. This thesis considers only direction prediction. Target prediction (branch target buffers), return-address stacks and indirect jumps are outside the scope (Section~\ref{s6-4}). The predictor families evaluated span the range from no state to a small TAGE-class design:
+
+\begin{itemize}
+  \item \textbf{Static prediction}
+uses no storage.
+
+\emph{Not-taken}
+predicts every conditional as falling through, which is what a core without any predictor effectively does.
+
+\emph{Backward-taken/forward-not-taken}
+(BTFN) predicts backward branches (typically loop closers) as taken and forward branches as not taken.
+  \item \textbf{Bimodal}
+predictors index a table of 2-bit saturating counters by the branch PC. They learn each branch's bias but not correlations with other branches.
+  \item \textbf{gshare}
+XORs a global history register of recent branch outcomes with the PC to index the counter table, so it can capture correlation with recent history.
+  \item \textbf{TAGE}
+combines a bimodal base with several tagged tables indexed by geometrically increasing history lengths, and predicts from the longest matching history \cite{seznec2011tage}. TAGE-SC-L adds a statistical corrector and a loop predictor and is the reference point for large, server-class predictors \cite{seznecbpresearch}. The server-class study that preceded this thesis used a 32--64 KB TAGE-SC-L-style baseline.
+  \item \textbf{Loop predictors}
+track backward branches with constant trip counts and predict the loop exit from an iteration counter, which captures loops whose trip count exceeds what a short history can represent \cite{seznecbpresearch}.
+\end{itemize}
+
+In this thesis, ``TAGE-lite'' denotes the prototype's own small TAGE: a bimodal base plus 2--4 tagged tables, sized to the largest configuration that fits a given budget (Section~\ref{s3-3}). It is not a published configuration.
+
+\section{Why embedded branch prediction is a different problem}\label{s2-2}
+
+Table~\ref{t2-1} contrasts the server/desktop setting of the earlier study with the embedded setting of this thesis.
+
+\begingroup\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{xltabular}{\linewidth}{@{}>{\hsize=0.684\hsize}L>{\hsize=1.106\hsize}L>{\hsize=1.210\hsize}L@{}}
+\caption{Server/desktop versus embedded branch prediction.}\label{t2-1}\\
+\toprule
+\textbf{Dimension} & \textbf{Server / desktop (previous study)} & \textbf{Embedded (this study)} \\
+\midrule
+\endfirsthead
+\multicolumn{3}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Dimension} & \textbf{Server / desktop (previous study)} & \textbf{Embedded (this study)} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Direction-predictor storage & 32--64 KB+ & 0 B (static) to \textasciitilde{}8 KB \\
+Mispredict penalty & \textasciitilde{}15--20+ cycles & \textasciitilde{}1--3 cycles (MCU), \textasciitilde{}5--8 cycles (dual-issue / application-class embedded) \\
+Typical baseline & TAGE-SC-L variants & none, BTFN, bimodal, gshare, small BHT \\
+Workload & large code, deep call graphs, interpreters, databases & small kernels: DSP, crypto, control/state machines, parsing, compression \\
+Code generation & \code{-O2}/\code{-O3}, PGO common & \code{-Os} common, code-size limited, often no profile \\
+Other constraints & throughput & worst-case execution time (WCET) analysis, energy per operation, area \\
+\end{xltabular}
+\endgroup
+
+Three consequences shaped the method:
+
+\begin{itemize}
+  \item \textbf{Budgets must be accounted for down to individual bits.}
+At 64 B, history registers, tags, and loop-predictor fields are a large share of the budget. The simulator charges all of them.
+  \item \textbf{Static and profile-guided schemes are serious competitors.}
+Many embedded cores ship without a dynamic predictor, so ``add a predictor'' is itself the decision to evaluate.
+  \item \textbf{Loops dominate.}
+Embedded kernels spend most of their time in counted loops. Some embedded ISAs and cores add hardware loops for this reason (Section~\ref{s2-3}), so loop handling has to be compared explicitly.
+\end{itemize}
+
+\section{Embedded processor landscape}\label{s2-3}
+
+Table~\ref{t2-2} lists the prediction-relevant features of representative embedded cores. Only features confirmed in primary documentation are listed. Where documentation does not state a figure, the table says so.
+
+\begingroup\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{xltabular}{\linewidth}{@{}>{\hsize=0.811\hsize}L>{\hsize=0.953\hsize}L>{\hsize=1.602\hsize}L>{\hsize=0.634\hsize}L@{}}
+\caption{Branch handling in documented embedded cores.}\label{t2-2}\\
+\toprule
+\textbf{Core} & \textbf{Class} & \textbf{Branch handling (documented)} & \textbf{Source} \\
+\midrule
+\endfirsthead
+\multicolumn{4}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Core} & \textbf{Class} & \textbf{Branch handling (documented)} & \textbf{Source} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+lowRISC \textbf{Ibex} & 2-stage RV32 MCU & No predictor by default. Taken branches stall 2--N cycles (1--N with the optional branch-target ALU). An optional \code{BranchPredictor} parameter (default 0) is marked \emph{experimental} and not verified to the standard of the rest of the core. & \cite{ibexintegration,ibexpipeline} \\
+OpenHW \textbf{CV32E40P} & 4-stage RV32 MCU & No branch prediction. Branches resolve in EX; a taken branch costs 3 cycles (4 for a misaligned non-compressed target). Optional CORE-V hardware loops remove branch overhead for small loops. & \cite{cv32e40p} \\
+Arm \textbf{Cortex-M4} & 3-stage Armv7E-M MCU & No dynamic predictor; branch speculation fetches the target from decode. Taken branches cost a pipeline refill. & \cite{cortexm4ds} \\
+SiFive \textbf{E31} (FE310-G002) & 5-stage RV32 embedded & 40-entry BTB, 128-entry branch history table, 2-entry return-address stack (configuration in FE310-G002). & \cite{fe310} \\
+Arm \textbf{Cortex-M7} & 6-stage dual-issue Armv7E-M & Prefetch unit with a 64-entry branch target address cache (BTAC); falls back to static prediction when the BTAC is disabled (\code{ACTLR.\allowbreak{}DISBTACREAD}). & \cite{cortexm7prefetch,cortexm7actlr} \\
+CHIPS Alliance \textbf{VeeR EH1} & 9-stage dual-issue RV32 & Dynamic predictor in the fetch unit with build-time-configurable BTB size (\code{veer.\allowbreak{}config}). The public reference manual does not document the direction-predictor algorithm or table sizes. & \cite{veereh1,swerveh1prm} \\
+OpenHW \textbf{CVA6} & 6-stage RV64/RV32 application & Configurable \code{BTBEntries}, \code{BHTEntries}, \code{RASDepth}, \code{BPType} (bimodal BHT or private-history BHT). The cv64a6\_imafdch\_sv39 configuration uses 32 BTB, 128 BHT, 2 RAS entries; some 32-bit configurations use 0 BTB entries and 32 BHT entries. & \cite{cva6params,cva6configpkg,cva6bht} \\
+\end{xltabular}
+\endgroup
+
+\textbf{What the landscape implies.} Shipped embedded predictors range from none to a few hundred two-bit counters (a 128-entry BHT is 32 bytes of direction state). None of the documented cores ships a TAGE-class direction predictor. The simulated design space in this thesis therefore starts at 0 B and spans 64 B -- 8 KB, which brackets every core in Table~\ref{t2-2}.
+
+\section{Related work}\label{s2-4}
+
+The factors examined in Chapter~\ref{ch5} each have some prior literature, but it is scattered across separate research lines. This section summarises the work found in a targeted search. ``Not found'' in this thesis means not found in that search, not proof of absence.
+
+\subsection*{Context switches and predictor state management}
+
+Context-switch effects on branch prediction have been studied for desktop-era predictors. Work at UCI around 2003 measured 2--7\% accuracy loss for small predictors and found that saving 32--128 bits of state helps \cite{vuciniarski2003ctxsw}. CSAF (2018) proposed a context-switch accuracy framework \cite{csaf2018}, and OPTS (2002) proposed predictor table switching \cite{opts2002}. Those studies used OS time slices of 75K to 1M instructions and desktop predictors. No study of power-gated sleep without retention, or of hints as a defence against state loss, for MCU-class predictors was found. This thesis therefore treats state loss as ``rarely evaluated'', not ``never''.
+
+\subsection*{WCET analyzability}
+
+A separate body of real-time research models predictors for worst-case timing analysis. Schoeberl et al. proposed a fully associative, tagged, time-predictable predictor for the Patmos processor, which allows scope-based analysis at up to about 64 entries \cite{schoeberlpatmos}. Burgui\`ere and Rochange modelled dynamic predictors for WCET analysis \cite{burguiere2011wcet}. Li, Mitra and Roychoudhury integrated bimodal and gshare predictors into IPET-based ILP models in the Chronos analyser \cite{lichronos}. Without such a model, a WCET tool must assume every branch is mispredicted, which is why hard real-time parts often stick with static prediction. Mainstream accuracy-oriented proposals (TAGE variants, correctors) almost never report whether they can be analysed.
+
+\subsection*{Energy-aware prediction}
+
+Energy-aware prediction is an established topic, covering confidence-based pipeline gating and predictor power reduction; low-overhead confidence estimation for embedded pipeline gating is one example \cite{patmos2005gating}. Even so, most predictor proposals report MPKI against storage without access energy.
+
+\subsection*{Static and profile-guided hints}
+
+Profile-guided hint bits exist in older ISAs and in the literature, for example adaptive branch bias measurement \cite{hicks2010bias}. They are usually evaluated in isolation rather than as a substitute for predictor storage or as state that survives a reset.
+
+\subsection*{Flash wait states and taken-branch bubbles}
+
+On flash-based MCUs, a mispredicted or taken branch restarts a non-sequential flash fetch, and the penalty grows with wait states. This is described mostly in vendor documentation, such as Arm's Cortex-M3 branch-target-forwarding documentation \cite{cortexm3btf} and vendor flash/prefetch notes, rather than in predictor research.
+
+\subsection*{Small predictors for embedded RISC-V cores}
+
+Sub-kilobyte predictor configurations have been explored on a CVA6-derived core (CVA6S+) \cite{norcas2026subkb}. On the ISA side, RISC-V conditional branches have no hint field; static prediction is only the BTFN convention set by the sign of the branch offset \cite{riscvunpriv}.
+
+\textbf{Summary.} Each factor has been studied on its own, but not together and not on MCU-class workloads. Section~\ref{s5-1} (Table~\ref{t5-1}) lines the factors up against the evidence produced in this thesis.

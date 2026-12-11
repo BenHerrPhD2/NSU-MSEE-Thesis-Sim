@@ -1,0 +1,93 @@
+\chapter{Discussion, Limitations and Threats to Validity}\label{ch6}
+
+\section{Synthesis of the findings}\label{s6-1}
+
+The main sweep (Chapter~\ref{ch4}) and the follow-up experiments (Chapter~\ref{ch5}) answer the research questions of Section~\ref{s1-2} as follows.
+
+\textbf{RQ1 (storage).} Any dynamic predictor is a large step up from static prediction: even 64 B cuts geomean MPKI 3--4\texttimes{} relative to BTFN. A 4-entry, 156-bit loop predictor is the best bit-for-bit addition, at \textminus{}30\% to \textminus{}43\% across all budgets. TAGE-lite is the right base from about 256 B upward, and returns flatten above 4 KB. In the embedded setting the gains come from basic structure (any dynamic state, loops, and storage efficiency), not from correlation tricks.
+
+\textbf{RQ2 (software assistance).} Profile-guided bias hints act as storage that takes no area. They help at 64 B (\textminus{}29\% to \textminus{}34\%) and add nothing at 1 KB and above. Software-assisted loop prediction (hinted trip counts) is worse than a hardware loop predictor in every setting tested. On the honestly profiled seeded subset, hints did not beat the plain dynamic loop predictor. Hints regain value when state is lost, because they are the only state that survives (Section~\ref{s5-2}).
+
+\textbf{RQ3 (transfer of server ideas).} The Plan 1 corrector does not earn its storage when a TAGE-style base is available: +14\% at 256 B and within \textpm{}4\% at 1--8 KB on TAGE-lite. This repeats the negative result of the server-class study.
+
+\textbf{RQ4 (operating conditions).} State loss is the largest effect found. A flush every 10K instructions raises the 1 KB TAGE-lite+loop by 394\% and lets a 64-byte hinted predictor beat it. Retaining the loop predictor recovers 37\% of the loss (70\% on the seeded subset). Retaining the base bimodal or the tagged tables recovers 62\% or 89\% at 1 KB, at a cost of thousands of retained bits. Under two-task sharing, retained loop entries stay useful only when saved per task. Code compiled with \code{-Os} makes BTFN 49\% worse and erodes the loop predictor's advantage. Bits read per prediction differ by 19\texttimes{} between gshare and a 1 KB TAGE-lite.
+
+\textbf{RQ5 (requirements)} is answered in Section~\ref{s6-2}.
+
+Taken together, the results argue that an embedded predictor should be evaluated on four axes, not one: MPKI per stored bit, MPKI under state loss, the result at \code{-O2} and at \code{-Os}, and bits read per prediction. A design that wins on storage alone, such as the 1 KB TAGE-lite+loop, can lose on the second axis. A design that looks redundant on storage alone, such as bias hints at 1 KB, can win on it.
+
+\section{Capabilities an improved embedded predictor needs}\label{s6-2}
+
+This section draws the measured and literature evidence together into the capabilities and characteristics that an improved embedded branch predictor would need. It is a requirements statement derived from the results of Chapters~\ref{ch4} and \ref{ch5}, not a measured design. Items that rest only on a hypothesis are marked as such.
+
+\begingroup\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{xltabular}{\linewidth}{@{}>{\hsize=1.283\hsize}L>{\hsize=1.349\hsize}L>{\hsize=0.369\hsize}L@{}}
+\caption{Capabilities and characteristics of an improved embedded direction predictor, with the supporting evidence.}\label{t6-1}\\
+\toprule
+\textbf{Capability} & \textbf{Why it is needed (evidence)} & \textbf{Where} \\
+\midrule
+\endfirsthead
+\multicolumn{3}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Capability} & \textbf{Why it is needed (evidence)} & \textbf{Where} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\textbf{Storage efficiency at 64 B -- 1 KB} & Shipped cores have 0 to a few hundred 2-bit counters; 1 KB captures most of the benefit and gains flatten above 4 KB. Every history, tag and loop bit must be charged. & 2.3, 4.1 \\
+\textbf{A small hardware loop predictor} & Best bit-for-bit addition (\textminus{}30\% to \textminus{}43\%, 156 bits); 52\% of dynamic conditionals are backward branches. Hinted trip counts are worse than hardware detection. & 4.2, 5.8 \\
+\textbf{A history-correlating base above \textasciitilde{}256 B} & TAGE-lite at 1 KB gives 2.20 MPKI against 5.16 for gshare and 8.32 for bimodal. Bimodal barely improves with storage. & 4.1 \\
+\textbf{Robustness to state loss} & A 10K-instruction flush costs TAGE+loop +394\%. The predictor must degrade gracefully after sleep, interrupts, task switches and security-world changes. & 5.2 \\
+\textbf{Selective state retention} & Retaining the 156-bit loop predictor recovers 37\% (70\% seeded); the base bimodal 62\%; the tagged tables 89\%. At 64 B, retaining all 506 bits recovers 98\%. The history register is not worth retaining, and a seed bimodal is counter-productive. & 5.3, 5.5 \\
+\textbf{Per-task save/restore of small state} & A shared retained loop keeps 27\% of the retention gain under 10K/10K switching; a per-task saved loop keeps all of it. The 156-bit context is about 5 words (cost estimated, not modelled). & 5.4 \\
+\textbf{Support for isolation without large loss} & At 64 B, flushing TAGE at each switch while saving the loop per task beats sharing everything, which suits TrustZone-M or MPU-partitioned tasks. & 5.4 \\
+\textbf{State that survives resets: static hints} & Hints are free in storage and survive any flush (6.22 $\rightarrow$ 4.19 MPKI at 1 KB, 10K flush). RISC-V would need a custom extension or a side table to carry them. & 5.2, 5.6 \\
+\textbf{Robustness to \code{-Os} code} & Firmware is usually built with \code{-Os}; BTFN degrades by 49\% and the loop predictor's gain shrinks (1.26 $\rightarrow$ 1.78), while TAGE-lite is nearly insensitive. & 4.5, 5.7 \\
+\textbf{Low read energy per prediction} & TAGE-lite reads 24--54 bits per prediction against 2 for bimodal/gshare. \evlabel{Hypothesis} Gating tagged tables for hinted or loop-covered branches would save most of those reads. & 4.7, 5.9 \\
+\textbf{Single-cycle lookup at MCU clocks} & Folded-history hashing and tag compare precede the prediction; single-cycle latency is plausible but not demonstrated. & 4.7 \\
+\textbf{WCET analyzability} & Without an analysable model, a WCET tool must assume every branch mispredicts. Hints and loop predictors with bounded trip counts are deterministic. \evlabel{Hypothesis} A hint-heavy, history-light design is a natural compromise. & 4.7, 5.11 \\
+\textbf{Adaptation to penalty changes} & \evlabel{Hypothesis} Flash wait states, and thus the mispredict penalty, change with clock frequency; a predictor could be scaled down or gated at low frequency. & 5.11 \\
+\textbf{Cooperation with the compiler on data-dependent branches} & Six benchmarks keep 12--28 MPKI at 1 KB, and correctors do not help. \evlabel{Hypothesis} If-conversion (Zicond) may remove these branches more cheaply than prediction. & 4.3, 5.10 \\
+\end{xltabular}
+\endgroup
+
+Combining these requirements gives the shape of a candidate design rather than a validated one: a storage-lean base (bimodal-only at the very smallest budgets, TAGE-lite from about 256 B), a 4-entry hardware loop predictor kept in retention state and saved per task, optional static hint bits for strongly biased branches, and full retention when the whole predictor is only a few hundred bits. Above that size, how much of the base and tagged tables to retain is a trade between retention leakage and relearning mispredictions, and settling it needs a power model. None of these combinations has been evaluated in RTL, for timing, or for energy.
+
+\section{Relation to the server-class study}\label{s6-3}
+
+Both settings point the same way (Appendix~\ref{appA}). At large budgets, the mispredictions that remain are data-dependent and resist more history: on the server side, the sparse corrector, bias-free history filtering and Whisper-style hints were within noise, and 79\% of mispredictions depend on a stride-unpredictable load. At embedded budgets, the gains come from basic structure (any dynamic state, loops, and storage efficiency), not from correlation tricks. The research priority therefore shifts from ``new information for TAGE'' (server) to loop structure, storage efficiency and robustness to state loss (embedded). The data-dependent residue appears in both settings and is not addressed by any predictor variant tested.
+
+\section{Limitations}\label{s6-4}
+
+\begin{itemize}
+  \item \textbf{Functional simulation only.}
+All measurements come from a functional, trace-driven simulator. There is no timing, no predictor latency, no wrong-path effects, and no RTL or silicon. The cycle model in Section~\ref{s4-6} is an illustrative assumption.
+  \item \textbf{Approximate models.}
+Cycle and energy figures are assumed models or bit counts. Retention leakage and context-switch overhead are not modelled.
+  \item \textbf{Direction prediction only.}
+BTB, return stack, and indirect jumps are not modelled. These matter on embedded cores, where a taken branch with a BTB miss still costs a redirect.
+  \item \textbf{RV64GC user-mode traces, not bare-metal RV32.}
+The cores in Section~\ref{s2-3} are mostly RV32 or Arm Thumb-2. Instruction mix and branch counts per instruction will differ somewhat, although Embench's control structure does not depend on word size. The traces have no real interrupts.
+  \item \textbf{Short runs.}
+Embench at scale factor 4 runs 1--19M instructions, CoreMark is capped at 20M, and every run starts cold. Embedded firmware with interrupts, context switches, and an RTOS was modelled only through the synthetic flush (E6, E7, E7b) and two-task (E8) experiments.
+  \item \textbf{Profile identity and optimistic hints.}
+For 15 of 20 benchmarks, the profile equals the evaluation run (Section~\ref{s3-1}). In the main sweep and in E6, the bias hints come from the same-input profile. The seeded subset is the honest estimate.
+  \item \textbf{Simulator predictors.}
+TAGE-lite is the prototype's own small TAGE, not a published configuration, and was not tuned per budget beyond fitting the storage.
+  \item \textbf{Core facts.}
+Section~\ref{s2-3} lists only documented features. Unpublished predictor internals (VeeR EH1 direction tables, Arm Cortex-M7 direction state) are not compared.
+  \item \textbf{Search limits.}
+``Not found in literature'' means not found in a targeted search, not proof that it is absent.
+  \item \textbf{Uncommitted changes.}
+The simulator options and scripts for E6--E8 and E7b are in the prototype repository but not yet committed (Appendix~\ref{appC}).
+\end{itemize}
+
+\section{Threats to validity}\label{s6-5}
+
+\textbf{Internal validity.} The state-loss experiments use a full reset at fixed instruction intervals. A real ISR partly overwrites the predictor rather than wiping it, which can be milder or worse. The E7b ``everything'' check reaches 98--99\% rather than 100\% recovery at 1 KB (83\% at 64 B with a 100K flush), most likely because the random-number generator and the usefulness-reset counter restart at each flush; differences of a few percent should be treated as the noise floor. The explanations offered for the profile-hinted loop predictor's weaker result and for the seed bimodal's negative result are hypotheses that have not been verified.
+
+\textbf{Construct validity.} MPKI counts mispredictions, not cycles or energy. The cycle model uses illustrative penalties rather than measured ones and ignores taken-branch bubbles, BTB misses and returns. Bits read per prediction is a proxy for access energy, not an energy measurement. Retention is modelled as perfect, and its leakage cost is not counted.
+
+\textbf{External validity.} The workloads are 20 Embench-IoT and CoreMark benchmarks traced as RV64 Linux user-mode binaries, not production firmware on RV32 or Thumb-2 cores. E8 uses only two tasks, fixed quanta, an arbitrary address offset between tasks, and an ISR stand-in that is a slice of another long-running benchmark rather than real handler code. Real RTOS systems have more tasks and nested interrupts. Hints are optimistic for the 15 benchmarks whose profile equals the evaluation run.
+
+\textbf{Conclusion validity.} Suite results are geometric means over 20 benchmarks, and several add-ons win on only about half of them (for example, the corrector on TAGE-lite at 1--8 KB). Where a configuration helps on the full suite but not on the seeded subset, as with bias hints under retention, the seeded result is treated as the more reliable one.
