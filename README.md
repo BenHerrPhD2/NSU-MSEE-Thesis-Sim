@@ -1,3 +1,6 @@
+# NSU-MSEE-Thesis-Sim
+NSU MSEE Thesis Simulator Code
+
 # Plan 1 prototype: a sparse, confidence-gated corrector for hard branches
 
 This directory holds a working prototype and evaluation harness for **Plan 1** from
