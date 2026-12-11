@@ -1,0 +1,10 @@
+traces/
+workloads/*.txt
+workloads/*.sql
+bin/
+tools/champsim2bpt
+tools/libqemu_branch.so
+tools/ptrace_tracer
+gem5_ext/workloads/kernels
+gem5_runs/*/m5out*
+__pycache__/
