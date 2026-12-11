@@ -1,6 +1,7 @@
 // Trace-driven functional simulator for the Plan 1 prototype.
 // Usage:
-//   bpsim --config base|plan1|plan1_ungated|plan1_norel|plan1_stock --budget-kb 32
+//   bpsim --config base|plan1|plan1_ungated|plan1_norel|plan1_stock|biasfree|biasfree_plan1|hint|plan1_offline
+//         --budget-kb 32 [--bf key=value ...] [--hints file] [--max-hist N]
 //         [--window 100000] [--set key=value ...] [--warmup N] seg1.bpt[:maxInst] [seg2.bpt[:maxInst] ...]
 // Multiple segments are simulated back-to-back WITHOUT resetting predictor state (phase-change runs).
 // Prints one JSON object with storage accounting, per-segment and total statistics, and windowed misses.
@@ -18,6 +19,7 @@ struct SegStats {
     std::string name;
     uint64_t inst = 0, cond = 0, miss = 0, baseMiss = 0, measInst = 0, measMiss = 0;
     uint64_t ovr = 0, goodOvr = 0, badOvr = 0;
+    uint64_t covCond = 0, covBaseMiss = 0, covMiss = 0;  // conditional branches whose PC has an offline hint
 };
 
 static void setParam(HBCConfig &c, const std::string &kv) {
@@ -34,11 +36,22 @@ static void setParam(HBCConfig &c, const std::string &kv) {
     *m[k] = v;
 }
 
+static void setBf(BiasFilterConfig &c, const std::string &kv) {
+    auto eq = kv.find('=');
+    std::string k = kv.substr(0, eq); int v = atoi(kv.c_str() + eq + 1);
+    if (k == "entries") c.entries = v; else if (k == "tagBits") c.tagBits = v;
+    else if (k == "filterUncond") c.filterUncond = v != 0; else if (k == "resetPeriod") c.resetPeriod = v;
+    else { fprintf(stderr, "unknown bf param %s\n", k.c_str()); exit(1); }
+}
+
 int main(int argc, char **argv) {
     std::string config = "base";
     int budgetKB = 32, window = 100000;
     uint64_t warmup = 5000000;  // instructions excluded from the steady-state MPKI of each segment
     HBCConfig hc;
+    BiasFilterConfig bfc;
+    std::string hintsPath;
+    int maxHistOverride = 0;
     std::vector<std::pair<std::string, uint64_t>> segs;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -47,6 +60,9 @@ int main(int argc, char **argv) {
         else if (a == "--window") window = atoi(argv[++i]);
         else if (a == "--warmup") warmup = strtoull(argv[++i], nullptr, 10);
         else if (a == "--set") setParam(hc, argv[++i]);
+        else if (a == "--bf") setBf(bfc, argv[++i]);
+        else if (a == "--hints") hintsPath = argv[++i];
+        else if (a == "--max-hist") maxHistOverride = atoi(argv[++i]);
         else {
             auto c = a.rfind(':');
             if (c != std::string::npos && c > 0 && a.find(".bpt", c) == std::string::npos)
@@ -58,7 +74,7 @@ int main(int argc, char **argv) {
 
     const uint64_t budget = (uint64_t)budgetKB * 1024 * 8;
     const int scScale = budgetKB >= 64 ? 2 : 1;
-    const int maxHist = budgetKB >= 64 ? 1000 : 640;
+    const int maxHist = maxHistOverride ? maxHistOverride : (budgetKB >= 64 ? 1000 : 640);
     if (config == "plan1_ungated") { hc.maxTageConf = 2; hc.useReliability = false; }
     if (config == "plan1_norel") hc.useReliability = false;
 
@@ -68,13 +84,27 @@ int main(int argc, char **argv) {
         HardBranchCorrector probe; Hist dummy; probe.init(hc, &dummy); probe.baseLongest = maxHist;
         hbcBits = probe.storageBits();
     }
+    const bool useBf = config.rfind("biasfree", 0) == 0;
+    bfc.enabled = useBf;
+    uint64_t bfBits = 0;
+    { BiasFilter probe; probe.init(bfc); bfBits = probe.storageBits(); }
+    auto fit = [&](uint64_t reserved) { BaseConfig c = fitBaseline(budget, reserved + bfBits, scScale, maxHist); c.bf = bfc; return c; };
+    HintMap hints;
+    if (config == "hint" || config == "plan1_offline") {
+        if (hintsPath.empty() || !loadHints(hintsPath, hints)) { fprintf(stderr, "cannot load hints %s\n", hintsPath.c_str()); return 1; }
+    }
     if (config == "base") pred.reset(new BaselinePredictor(fitBaseline(budget, 0, scScale, maxHist)));
+    else if (config == "biasfree") pred.reset(new BaselinePredictor(fit(0)));
+    else if (config == "biasfree_plan1") pred.reset(new Plan1Predictor(fit(hbcBits), hc));
+    else if (config == "hint") pred.reset(new HintedPredictor(fit(HintedPredictor::extraBits(maxHist)), hints));
+    else if (config == "plan1_offline") { auto *p1 = new Plan1Predictor(fit(hbcBits), hc); p1->setOffline(hints); pred.reset(p1); }
     else if (config == "plan1_stock") pred.reset(new Plan1Predictor(fitBaseline(budget, 0, scScale, maxHist), hc));
     else if (config.rfind("plan1", 0) == 0) pred.reset(new Plan1Predictor(fitBaseline(budget, hbcBits, scScale, maxHist), hc));
     else { fprintf(stderr, "unknown config\n"); return 1; }
 
     TageSCL *b = pred->base();
     HardBranchCorrector *hb = pred->corrector();
+    const HintMap *hm = pred->hints();
     std::vector<SegStats> stats;
     std::vector<uint32_t> winMiss;  // misses per window of `window` instructions (global timeline)
     uint64_t gInst = 0, nextWin = window; uint32_t curWin = 0;
@@ -95,6 +125,7 @@ int main(int argc, char **argv) {
                 if (p != t) { s.miss++; curWin++; if (s.inst > warmup) s.measMiss++; }
                 if (bi.basePred != t) s.baseMiss++;
                 if (bi.override_) { s.ovr++; if (bi.hbPred == t) s.goodOvr++; else s.badOvr++; }
+                if (hm && (bi.hintCovered || hm->count(r.pc))) { s.covCond++; s.covBaseMiss += bi.basePred != t; s.covMiss += p != t; }
                 pred->update(r.pc, t, bi);
             }
             pred->updateHistory(r.pc, r.type, r.taken, r.target);
@@ -120,9 +151,13 @@ int main(int argc, char **argv) {
         auto &s = stats[i];
         o << (i ? "," : "") << "{\"trace\":\"" << s.name << "\",\"inst\":" << s.inst << ",\"cond\":" << s.cond << ",\"miss\":" << s.miss
           << ",\"base_miss\":" << s.baseMiss << ",\"meas_inst\":" << s.measInst << ",\"meas_miss\":" << s.measMiss
-          << ",\"overrides\":" << s.ovr << ",\"good_overrides\":" << s.goodOvr << ",\"bad_overrides\":" << s.badOvr << "}";
+          << ",\"overrides\":" << s.ovr << ",\"good_overrides\":" << s.goodOvr << ",\"bad_overrides\":" << s.badOvr << ",\"cov_cond\":" << s.covCond << ",\"cov_base_miss\":" << s.covBaseMiss
+          << ",\"cov_miss\":" << s.covMiss << "}";
     }
     o << "]";
+    o << ",\"storage_bf\":" << b->bf.storageBits() << ",\"bf_stats\":{\"cond\":" << b->bf.cond << ",\"filtered_cond\":" << b->bf.filteredCond
+      << ",\"filtered_other\":" << b->bf.filteredOther << ",\"pushed\":" << b->bf.pushed << "}";
+    if (hm) o << ",\"hint_count\":" << hm->size() << ",\"hint_encoding_bits\":" << kHintEncodingBits;
     if (hb) {
         o << ",\"corrector_stats\":{\"at_lookups\":" << hb->atLookups << ",\"helper_lookups\":" << hb->helperLookups
           << ",\"helper_hits\":" << hb->helperHits << ",\"helper_trains\":" << hb->helperTrains << ",\"admissions\":" << hb->admissions

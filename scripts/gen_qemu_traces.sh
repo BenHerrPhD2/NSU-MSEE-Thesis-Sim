@@ -4,7 +4,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 PLUG=$PWD/tools/libqemu_branch.so
-W=$PWD/workloads; T=$PWD/traces/qemu; mkdir -p "$W" "$T"
+W=$PWD/workloads; T=${TDIR:-$PWD/traces/qemu}; mkdir -p "$W" "$T"
 MAX=${MAX:-30000000}
 /usr/bin/python3 scripts/make_inputs.py "$W"
 run() {  # name skip cmd...
@@ -26,3 +26,8 @@ run perl_regex        5000000  /usr/bin/perl "$W/regex_a.pl" "$W/text_a.txt"
 run tune_gzip_text    2000000  /usr/bin/gzip -6 -c "$W/text_b.txt"
 run tune_sort_lines   5000000  /usr/bin/sort --parallel=1 -S 64M -r "$W/lines_b.txt"
 run tune_python      20000000  /usr/bin/python3 -S "$W/pyprog_b.py"
+# ---- profile set (different inputs; used only to build offline hints, Experiment 2) ----
+run prof_bzip2_text   2000000  /usr/bin/bzip2 -9 -c "$W/text_b.txt"
+run prof_xz6_perlbin  5000000  /usr/bin/xz -6 -c /usr/bin/perl
+run prof_sqlite       5000000  /usr/bin/sqlite3 :memory: ".read $W/queries_b.sql"
+run prof_perl_regex   5000000  /usr/bin/perl "$W/regex_a.pl" "$W/text_b.txt"

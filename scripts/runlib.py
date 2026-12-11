@@ -21,8 +21,9 @@ EVAL_TRACES = ([f"traces/champsim/{t}.bpt" for t in EVAL_CHAMPSIM] + [f"traces/q
                [f"traces/synthetic/{t}.bpt" for t in EVAL_SYN])
 
 
-def run_one(config, budget, traces, params=(), window=100000, warmup=5000000):
+def run_one(config, budget, traces, params=(), window=100000, warmup=5000000, extra=()):
     cmd = [BPSIM, "--config", config, "--budget-kb", str(budget), "--window", str(window), "--warmup", str(warmup)]
+    cmd += list(extra)
     for p in params:
         cmd += ["--set", p]
     cmd += list(traces)
@@ -35,9 +36,20 @@ def run_many(jobs, workers=None):
     workers = workers or max(1, int(os.environ.get("BP_WORKERS", "6")))
     with ThreadPoolExecutor(workers) as ex:
         futs = [ex.submit(run_one, j["config"], j["budget"], j["traces"], j.get("params", ()), j.get("window", 100000),
-                          j.get("warmup", 5000000)) for j in jobs]
+                          j.get("warmup", 5000000), j.get("extra", ())) for j in jobs]
         return [f.result() for f in futs]
 
 
 def name_of(path):
     return os.path.basename(path).replace(".bpt", "")
+
+
+def mpki(seg):
+    return 1000.0 * seg["miss"] / seg["inst"]
+
+
+def tuned_plan1_params():
+    """Plan 1 corrector parameters selected earlier on the tuning traces (top row of tuning_32kb.csv)."""
+    import csv
+    with open(os.path.join(ROOT, "results", "tuning_32kb.csv")) as f:
+        return tuple(next(csv.DictReader(f))["params"].split())

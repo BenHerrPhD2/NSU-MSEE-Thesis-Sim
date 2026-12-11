@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "trace.h"
@@ -86,6 +87,42 @@ static inline int histBit(uint64_t pc, uint8_t type, bool taken, uint64_t target
     return (int)(((pc >> 2) ^ (target >> 3)) & 1);
 }
 
+// ---------------------------------------------------------------- offline hints (Exp. 2)
+// One hint per hard static branch, produced offline from a PROFILE run (a different input or
+// SimPoint) and delivered as instruction metadata keyed by branch PC.
+//   Whisper-style formula: up to 4 features (history positions 0..1023, or 1024 = the baseline's own
+//   prediction) select one of 2^k cells; `table` holds the predicted direction per cell and `mask`
+//   which cells were seen in the profile (unseen cells fall back to the baseline).
+//   mode 0 = no formula, 1 = apply always, 2 = apply only when TAGE confidence is low.
+//   `sparse` = offline-selected history positions for the Plan 1 helper (offline sparse variant).
+static constexpr int kHintBaseFeature = 1024;
+struct Hint {
+    uint8_t mode = 0, k = 0; uint16_t pos[4] = {0, 0, 0, 0}; uint16_t table = 0, mask = 0;
+    std::vector<uint16_t> sparse;
+};
+using HintMap = std::unordered_map<uint64_t, Hint>;
+// Encoded size of one hint in the binary (not predictor storage): PC-relative branch id (16) +
+// mode (2) + k (3) + 4 x 11-bit feature ids + 16-bit table + 16-bit mask.
+static constexpr int kHintEncodingBits = 16 + 2 + 3 + 4 * 11 + 16 + 16;
+
+inline bool loadHints(const std::string &path, HintMap &m) {
+    FILE *f = fopen(path.c_str(), "r");
+    if (!f) return false;
+    char line[1024];
+    while (fgets(line, sizeof line, f)) {
+        if (line[0] == '#') continue;
+        unsigned long long pc; unsigned mode, k, p[4], table, mask, ns; int off = 0;
+        if (sscanf(line, "%llx %u %u %u %u %u %u %u %u %u%n", &pc, &mode, &k, &p[0], &p[1], &p[2], &p[3], &table, &mask, &ns, &off) != 10) continue;
+        Hint h; h.mode = (uint8_t)mode; h.k = (uint8_t)k; for (int i = 0; i < 4; i++) h.pos[i] = (uint16_t)p[i];
+        h.table = (uint16_t)table; h.mask = (uint16_t)mask;
+        const char *q = line + off;
+        for (unsigned i = 0; i < ns; i++) { int v, n2; if (sscanf(q, "%d%n", &v, &n2) != 1) break; h.sparse.push_back((uint16_t)v); q += n2; }
+        m[pc] = h;
+    }
+    fclose(f);
+    return true;
+}
+
 // ---------------------------------------------------------------- per-branch record
 struct BranchInfo {
     // TAGE
@@ -105,7 +142,8 @@ struct BranchInfo {
     int hbEntry = -1; int hbSum = 0; bool hbPred = false; bool hbEligible = false;
     std::bitset<160> hbX;           // helper inputs captured at prediction time (dense|sparse|local)
     uint32_t hbScout = 0;           // scout candidate history bits captured at prediction time
-    bool override_ = false;         // corrector replaced the baseline direction
+    bool override_ = false;         // corrector (or hint) replaced the baseline direction
+    bool hintCovered = false;       // PC has an offline hint
     bool finalPred = false;
 };
 
@@ -354,21 +392,59 @@ class StatCorrector {
     }
 };
 
+// ---------------------------------------------------------------- bias-free history filter (Exp. 1)
+// Gope & Lipasti-style (MICRO 2014) filter: a conditional branch is pushed into the global/path
+// history only once it has been observed going BOTH ways (non-biased). A branch that has only ever
+// gone one way -- including a branch not seen yet -- is left out, so the same number of history bits
+// reaches further back. Optionally, direct unconditional branches (whose history bit is a constant
+// per PC) are also left out. The decision is made at prediction time from the state at that moment,
+// as a fetch-time speculative history update would. State per entry: 0 = unseen, 1 = always taken,
+// 2 = always not-taken, 3 = non-biased; optional partial tag (a tag miss reads as unseen).
+struct BiasFilterConfig {
+    bool enabled = false;
+    int entries = 4096;       // direct-mapped
+    int tagBits = 0;
+    bool filterUncond = false; // also drop direct jumps / direct calls from the history
+    int resetPeriod = 0;      // if > 0, clear all states every N conditional branches (phase adaptivity)
+};
+
+class BiasFilter {
+  public:
+    BiasFilterConfig c;
+    std::vector<uint8_t> st; std::vector<uint16_t> tg;
+    uint64_t cond = 0, filteredCond = 0, filteredOther = 0, pushed = 0, updCount = 0;
+    void init(const BiasFilterConfig &cfg) { c = cfg; st.assign(c.entries, 0); tg.assign(c.entries, 0); }
+    uint32_t idx(uint64_t pc) const { return (uint32_t)(((pc >> 2) ^ (pc >> 15)) % (uint64_t)c.entries); }
+    uint16_t tagOf(uint64_t pc) const { return c.tagBits ? (uint16_t)(((pc >> 2) / c.entries) & ((1u << c.tagBits) - 1)) : 0; }
+    bool nonBiased(uint64_t pc) const { uint32_t i = idx(pc); return st[i] == 3 && tg[i] == tagOf(pc); }
+    void update(uint64_t pc, bool taken) {
+        uint32_t i = idx(pc); uint16_t t = tagOf(pc);
+        if (tg[i] != t) { tg[i] = t; st[i] = 0; }
+        uint8_t s = st[i];
+        if (s == 0) st[i] = taken ? 1 : 2;
+        else if ((s == 1 && !taken) || (s == 2 && taken)) st[i] = 3;
+        if (c.resetPeriod > 0 && ++updCount % (uint64_t)c.resetPeriod == 0) std::fill(st.begin(), st.end(), 0);
+    }
+    uint64_t storageBits() const { return c.enabled ? (uint64_t)c.entries * (2 + c.tagBits) + (c.resetPeriod ? 20 : 0) : 0; }
+};
+
 // ---------------------------------------------------------------- baseline: TAGE-SC-L-style
-struct BaseConfig { TageConfig tage; int scScale = 1; };
+struct BaseConfig { TageConfig tage; int scScale = 1; BiasFilterConfig bf; };
 
 class TageSCL {
   public:
-    Hist hist; Tage tage; LoopPred loop; StatCorrector sc;
+    Hist hist; Tage tage; LoopPred loop; StatCorrector sc; BiasFilter bf;
     int longest = 0;
+    bool pendingPush = true;   // bias-filter decision for the conditional branch being predicted
     TageSCL() = default;
     TageSCL(const TageSCL &) = delete;             // folded-history pointers must not be copied
     TageSCL &operator=(const TageSCL &) = delete;
     void init(const BaseConfig &c) {
-        tage.init(c.tage, &hist); sc.init(&hist, c.scScale);
+        tage.init(c.tage, &hist); sc.init(&hist, c.scScale); bf.init(c.bf);
         longest = *std::max_element(c.tage.histLen.begin(), c.tage.histLen.end());
     }
     bool predict(uint64_t pc, BranchInfo &bi) {
+        if (bf.c.enabled) pendingPush = bf.nonBiased(pc);
         tage.predict(pc, bi);
         loop.predict(pc, bi);
         bool inter = bi.tagePred;
@@ -383,9 +459,17 @@ class TageSCL {
         sc.update(pc, taken, bi, inter);
         loop.update(pc, taken, bi, bi.tagePred != taken);
         tage.update(pc, taken, bi);
+        if (bf.c.enabled) bf.update(pc, taken);
     }
-    void updateHistory(uint64_t pc, uint8_t type, bool taken, uint64_t target) { hist.push(histBit(pc, type, taken, target), pc); }
-    uint64_t storageBits() const { return tage.storageBits() + loop.storageBits() + sc.storageBits() + hist.storageBits(longest); }
+    void updateHistory(uint64_t pc, uint8_t type, bool taken, uint64_t target) {
+        if (bf.c.enabled) {
+            if (type == BR_COND) { bf.cond++; if (!pendingPush) { bf.filteredCond++; pendingPush = true; return; } }
+            else if (bf.c.filterUncond && (type == BR_JUMP || type == BR_CALL)) { bf.filteredOther++; return; }
+            bf.pushed++;
+        }
+        hist.push(histBit(pc, type, taken, target), pc);
+    }
+    uint64_t storageBits() const { return tage.storageBits() + loop.storageBits() + sc.storageBits() + hist.storageBits(longest) + bf.storageBits(); }
 };
 
 // ---------------------------------------------------------------- Plan 1 corrector
@@ -421,10 +505,12 @@ class HardBranchCorrector {
         int8_t wBase = 0;           // weight on the baseline's own prediction
         uint16_t lhist = 0; int rel = 0; int useful = 0; uint32_t execs = 0;
         uint16_t scoutBase = 0; std::vector<int8_t> scout;  // correlation scout over candidate positions
+        bool fixed = false;         // sparse positions loaded from an offline hint (no online scouting)
     };
     std::vector<AtEntry> at;
     std::vector<HEntry> he;
     Hist *h = nullptr;
+    const HintMap *offline = nullptr;  // offline sparse variant: admit only hinted PCs, use hinted positions
     Rng rng;
     int thetaTrain = 0, wMax = 31, wMin = -32;
     uint64_t condCount = 0;
@@ -446,7 +532,7 @@ class HardBranchCorrector {
         wMax = (1 << (c.weightBits - 1)) - 1; wMin = -(1 << (c.weightBits - 1));
     }
     void resetEntry(HEntry &e, uint32_t tag) {
-        e.valid = tag != 0; e.tag = tag; e.bias = 0; e.wBase = 0; e.lhist = 0; e.rel = 0; e.useful = 4; e.execs = 0;
+        e.valid = tag != 0; e.tag = tag; e.fixed = false; e.bias = 0; e.wBase = 0; e.lhist = 0; e.rel = 0; e.useful = 4; e.execs = 0;
         e.dense.assign(c.denseBits, 0); e.sparseW.assign(c.sparseSlots, 0); e.localW.assign(c.localBits, 0);
         e.sparsePos.resize(c.sparseSlots);
         e.scoutBase = (uint16_t)c.denseBits; e.scout.assign(c.scoutWidth, 0);
@@ -509,7 +595,7 @@ class HardBranchCorrector {
                 *v = AtEntry{tag, 0, true}; hit = v;
             }
             hit->ctr = (uint8_t)satInc(hit->ctr, (1 << c.atCtrBits) - 1);
-            if (hit->ctr >= c.admitMisses && bi.hbEntry < 0) { admit(pc); hit->ctr = 0; }
+            if (hit->ctr >= c.admitMisses && bi.hbEntry < 0 && (!offline || offline->count(pc))) { admit(pc); hit->ctr = 0; }
         }
         // ---- helper training
         if (bi.hbEntry >= 0) {
@@ -538,8 +624,8 @@ class HardBranchCorrector {
                 s = (int8_t)(((int)((bi.hbScout >> j) & 1) == (int)taken) ? std::min(s + 1, 31) : std::max(s - 1, -32));
             }
             ++e.execs;
-            if (e.execs % c.scoutPeriod == 0) scoutStep(e);
-            if (e.execs % c.exploreEvery == 0) reselect(e);
+            if (!e.fixed && e.execs % c.scoutPeriod == 0) scoutStep(e);
+            if (!e.fixed && e.execs % c.exploreEvery == 0) reselect(e);
         }
         // ---- periodic decay (keeps the admission table and helper usefulness phase-adaptive)
         if (condCount % c.decayPeriod == 0) {
@@ -558,6 +644,13 @@ class HardBranchCorrector {
         if (he[v].valid) evictions++;
         admissions++;
         resetEntry(he[v], htag(pc));
+        if (offline) {
+            auto it = offline->find(pc);
+            if (it != offline->end() && (int)it->second.sparse.size() == c.sparseSlots) {
+                for (int i = 0; i < c.sparseSlots; i++) he[v].sparsePos[i] = it->second.sparse[i];
+                he[v].fixed = true;
+            }
+        }
     }
 
     // Correlation scout: promote a strongly (anti-)correlated candidate position into the weakest
@@ -613,6 +706,7 @@ class DirectionPredictor {
     virtual void updateHistory(uint64_t pc, uint8_t type, bool taken, uint64_t target) = 0;
     virtual uint64_t storageBits() const = 0;
     virtual HardBranchCorrector *corrector() { return nullptr; }
+    virtual const HintMap *hints() const { return nullptr; }
     virtual TageSCL *base() = 0;
 };
 
@@ -629,8 +723,11 @@ class BaselinePredictor : public DirectionPredictor {
 
 class Plan1Predictor : public DirectionPredictor {
   public:
-    TageSCL b; HardBranchCorrector hbc;
+    TageSCL b; HardBranchCorrector hbc; HintMap hm;
     Plan1Predictor(const BaseConfig &c, const HBCConfig &hc) { b.init(c); hbc.init(hc, &b.hist); hbc.baseLongest = b.longest; }
+    // Offline sparse variant: only hinted PCs are admitted and their sparse positions come from the hint.
+    void setOffline(HintMap m) { hm = std::move(m); hbc.offline = &hm; }
+    const HintMap *hints() const override { return hbc.offline ? &hm : nullptr; }
     bool predict(uint64_t pc, BranchInfo &bi) override { b.predict(pc, bi); return hbc.predict(pc, bi); }
     void update(uint64_t pc, bool taken, BranchInfo &bi) override { b.update(pc, taken, bi); hbc.update(pc, taken, bi); }
     void updateHistory(uint64_t pc, uint8_t type, bool taken, uint64_t target) override { b.updateHistory(pc, type, taken, target); }
@@ -639,6 +736,38 @@ class Plan1Predictor : public DirectionPredictor {
         return b.storageBits() + hbc.storageBits();
     }
     HardBranchCorrector *corrector() override { return &hbc; }
+    TageSCL *base() override { return &b; }
+};
+
+// Baseline + offline Whisper-style hints. The hint is evaluated on the global history at prediction
+// time; it replaces the baseline direction only for hinted PCs, under the hint's mode, and only for
+// cells seen in the profile. The baseline is always trained normally.
+class HintedPredictor : public DirectionPredictor {
+  public:
+    TageSCL b; HintMap hm; uint64_t applied = 0;
+    HintedPredictor(const BaseConfig &c, HintMap m) : hm(std::move(m)) { b.init(c); }
+    bool predict(uint64_t pc, BranchInfo &bi) override {
+        bi.finalPred = b.predict(pc, bi);
+        auto it = hm.find(pc);
+        if (it == hm.end()) return bi.finalPred;
+        bi.hintCovered = true;
+        const Hint &h = it->second;
+        if (h.mode == 0 || (h.mode == 2 && bi.tageConf != 0)) return bi.finalPred;
+        int cell = 0;
+        for (int i = 0; i < h.k; i++) cell = cell * 2 + (h.pos[i] == kHintBaseFeature ? (int)bi.basePred : b.hist.get(h.pos[i]));
+        if (!((h.mask >> cell) & 1)) return bi.finalPred;
+        applied++;
+        bool p = (h.table >> cell) & 1;
+        if (p != bi.basePred) { bi.override_ = true; bi.hbPred = p; }
+        bi.finalPred = p;
+        return p;
+    }
+    void update(uint64_t pc, bool taken, BranchInfo &bi) override { b.update(pc, taken, bi); }
+    void updateHistory(uint64_t pc, uint8_t type, bool taken, uint64_t target) override { b.updateHistory(pc, type, taken, target); }
+    // History bits beyond the baseline's longest length are needed to evaluate hints (positions < 1024).
+    static uint64_t extraBits(int longest) { return (uint64_t)std::max(0, kHintBaseFeature - longest); }
+    uint64_t storageBits() const override { return b.storageBits() + extraBits(b.longest); }
+    const HintMap *hints() const override { return &hm; }
     TageSCL *base() override { return &b; }
 };
 
