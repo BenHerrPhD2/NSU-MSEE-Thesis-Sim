@@ -41,6 +41,7 @@ static void setBf(BiasFilterConfig &c, const std::string &kv) {
     std::string k = kv.substr(0, eq); int v = atoi(kv.c_str() + eq + 1);
     if (k == "entries") c.entries = v; else if (k == "tagBits") c.tagBits = v;
     else if (k == "filterUncond") c.filterUncond = v != 0; else if (k == "resetPeriod") c.resetPeriod = v;
+    else if (k == "splitTable") c.splitTable = v;
     else { fprintf(stderr, "unknown bf param %s\n", k.c_str()); exit(1); }
 }
 
@@ -86,9 +87,7 @@ int main(int argc, char **argv) {
     }
     const bool useBf = config.rfind("biasfree", 0) == 0;
     bfc.enabled = useBf;
-    uint64_t bfBits = 0;
-    { BiasFilter probe; probe.init(bfc); bfBits = probe.storageBits(); }
-    auto fit = [&](uint64_t reserved) { BaseConfig c = fitBaseline(budget, reserved + bfBits, scScale, maxHist); c.bf = bfc; return c; };
+    auto fit = [&](uint64_t reserved) { return fitBaseline(budget, reserved, scScale, maxHist, bfc); };
     HintMap hints;
     if (config == "hint" || config == "plan1_offline") {
         if (hintsPath.empty() || !loadHints(hintsPath, hints)) { fprintf(stderr, "cannot load hints %s\n", hintsPath.c_str()); return 1; }
@@ -96,8 +95,10 @@ int main(int argc, char **argv) {
     if (config == "base") pred.reset(new BaselinePredictor(fitBaseline(budget, 0, scScale, maxHist)));
     else if (config == "biasfree") pred.reset(new BaselinePredictor(fit(0)));
     else if (config == "biasfree_plan1") pred.reset(new Plan1Predictor(fit(hbcBits), hc));
-    else if (config == "hint") pred.reset(new HintedPredictor(fit(HintedPredictor::extraBits(maxHist)), hints));
-    else if (config == "plan1_offline") { auto *p1 = new Plan1Predictor(fit(hbcBits), hc); p1->setOffline(hints); pred.reset(p1); }
+    else if (config == "hint") pred.reset(new HintedPredictor(fit(HintedPredictor::extraBits(maxHist, hints)), hints));
+    else if (config == "plan1_offline") {
+        auto *p1 = new Plan1Predictor(fit(hbcBits + hints.size() * Plan1Predictor::kOfflinePcBits), hc); p1->setOffline(hints); pred.reset(p1);
+    }
     else if (config == "plan1_stock") pred.reset(new Plan1Predictor(fitBaseline(budget, 0, scScale, maxHist), hc));
     else if (config.rfind("plan1", 0) == 0) pred.reset(new Plan1Predictor(fitBaseline(budget, hbcBits, scScale, maxHist), hc));
     else { fprintf(stderr, "unknown config\n"); return 1; }
@@ -139,7 +140,7 @@ int main(int argc, char **argv) {
     std::ostringstream o;
     o << "{\"config\":\"" << config << "\",\"budget_kb\":" << budgetKB << ",\"budget_bits\":" << budget;
     o << ",\"storage\":{\"total\":" << pred->storageBits() << ",\"tage\":" << b->tage.storageBits() << ",\"loop\":" << b->loop.storageBits()
-      << ",\"sc\":" << b->sc.storageBits() << ",\"history\":" << b->hist.storageBits(b->longest)
+      << ",\"sc\":" << b->sc.storageBits() << ",\"history\":" << b->histBits()
       << ",\"corrector\":" << (hb ? hb->storageBits() : 0) << ",\"corrector_admission\":" << (hb ? hb->atBits() : 0)
       << ",\"tage_entries\":[";
     for (int i = 0; i < b->tage.cfg.nTables; i++) o << (i ? "," : "") << b->tage.cfg.entries[i];
@@ -157,7 +158,7 @@ int main(int argc, char **argv) {
     o << "]";
     o << ",\"storage_bf\":" << b->bf.storageBits() << ",\"bf_stats\":{\"cond\":" << b->bf.cond << ",\"filtered_cond\":" << b->bf.filteredCond
       << ",\"filtered_other\":" << b->bf.filteredOther << ",\"pushed\":" << b->bf.pushed << "}";
-    if (hm) o << ",\"hint_count\":" << hm->size() << ",\"hint_encoding_bits\":" << kHintEncodingBits;
+    if (hm) o << ",\"hint_count\":" << hm->size() << ",\"active_hints\":" << HintedPredictor::activeHints(*hm) << ",\"hint_encoding_bits\":" << kHintEncodingBits;
     if (hb) {
         o << ",\"corrector_stats\":{\"at_lookups\":" << hb->atLookups << ",\"helper_lookups\":" << hb->helperLookups
           << ",\"helper_hits\":" << hb->helperHits << ",\"helper_trains\":" << hb->helperTrains << ",\"admissions\":" << hb->admissions

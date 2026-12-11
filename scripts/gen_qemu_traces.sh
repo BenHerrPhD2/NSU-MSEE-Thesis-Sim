@@ -1,4 +1,5 @@
 #!/bin/bash
+# Generates branch traces (DEPS=1: also dependence-slice records; ONLY=regex: subset; TDIR: output dir)
 # Generates branch traces of real open-source programs (Debian 12 x86-64 binaries) under
 # qemu-x86_64 with the Capstone-based TCG plugin. Inputs are generated deterministically.
 set -eu
@@ -10,8 +11,10 @@ MAX=${MAX:-30000000}
 run() {  # name skip cmd...
   local name=$1 skip=$2; shift 2
   [ -s "$T/$name.bpt" ] && return 0
+  [ -n "${ONLY:-}" ] && ! [[ $name =~ $ONLY ]] && return 0
+  local dep=""; [ -n "${DEPS:-}" ] && dep=",deps=$T/$name.dep"   # Experiment 3: dependence-slice records
   echo "== $name: $*"
-  qemu-x86_64 -plugin "$PLUG,out=$T/$name.bpt,max=$MAX,skip=$skip" "$@" > /dev/null 2> "$T/$name.log" < /dev/null || true
+  qemu-x86_64 -plugin "$PLUG,out=$T/$name.bpt,max=$MAX,skip=$skip$dep" "$@" > /dev/null 2> "$T/$name.log" < /dev/null || true
   tail -1 "$T/$name.log"
 }
 # ---- evaluation set ----

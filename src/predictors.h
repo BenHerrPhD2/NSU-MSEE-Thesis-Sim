@@ -168,9 +168,11 @@ class Tage {
     uint64_t updates = 0;
     Rng rng;
     Hist *h = nullptr;
+    Hist *h2 = nullptr; int split = 1 << 30;  // tables >= split read history h2 (bias-free hybrid)
+    Hist *H(int i) const { return (h2 && i >= split) ? h2 : h; }
 
-    void init(const TageConfig &c, Hist *hist) {
-        cfg = c; h = hist;
+    void init(const TageConfig &c, Hist *hist, Hist *hist2 = nullptr, int splitTable = 1 << 30) {
+        cfg = c; h = hist; h2 = hist2; split = splitTable;
         tables.assign(cfg.nTables, {});
         fIdx.resize(cfg.nTables); fTag0.resize(cfg.nTables); fTag1.resize(cfg.nTables);
         for (int i = 0; i < cfg.nTables; i++) {
@@ -180,14 +182,14 @@ class Tage {
             fTag0[i].init(cfg.histLen[i], cfg.tagBits[i]);
             fTag1[i].init(cfg.histLen[i], cfg.tagBits[i] - 1);
         }
-        for (int i = 0; i < cfg.nTables; i++) { h->folds.push_back(&fIdx[i]); h->folds.push_back(&fTag0[i]); h->folds.push_back(&fTag1[i]); }
+        for (int i = 0; i < cfg.nTables; i++) { H(i)->folds.push_back(&fIdx[i]); H(i)->folds.push_back(&fTag0[i]); H(i)->folds.push_back(&fTag1[i]); }
         bim.assign(cfg.bimEntries, 2);
     }
 
     uint32_t index(uint64_t pc, int i) const {
         uint64_t p = pc >> 2;
         int lg = ceilLog2(cfg.entries[i]);
-        uint64_t path = h->path & ((1ull << std::min(cfg.histLen[i], 16)) - 1);
+        uint64_t path = H(i)->path & ((1ull << std::min(cfg.histLen[i], 16)) - 1);
         uint64_t x = p ^ (p >> (lg - (i & 3))) ^ fIdx[i].comp ^ (path * 0x9E3779B1ull >> (i + 3)) ^ (path << 1);
         x *= 0xBF58476D1CE4E5B9ull; x ^= x >> 31;
         return (uint32_t)(x % (uint64_t)cfg.entries[i]);
@@ -406,6 +408,9 @@ struct BiasFilterConfig {
     int tagBits = 0;
     bool filterUncond = false; // also drop direct jumps / direct calls from the history
     int resetPeriod = 0;      // if > 0, clear all states every N conditional branches (phase adaptivity)
+    int splitTable = 0;       // 0: one filtered history feeds all of TAGE and the SC. k > 0: hybrid --
+                              // tagged tables >= k read a second, filtered history; shorter tables,
+                              // the SC and the helper keep the ordinary unfiltered history.
 };
 
 class BiasFilter {
@@ -434,13 +439,16 @@ struct BaseConfig { TageConfig tage; int scScale = 1; BiasFilterConfig bf; };
 class TageSCL {
   public:
     Hist hist; Tage tage; LoopPred loop; StatCorrector sc; BiasFilter bf;
+    Hist hist2; bool hybrid = false;  // filtered history for the long tables (bias-free hybrid only)
     int longest = 0;
     bool pendingPush = true;   // bias-filter decision for the conditional branch being predicted
     TageSCL() = default;
     TageSCL(const TageSCL &) = delete;             // folded-history pointers must not be copied
     TageSCL &operator=(const TageSCL &) = delete;
     void init(const BaseConfig &c) {
-        tage.init(c.tage, &hist); sc.init(&hist, c.scScale); bf.init(c.bf);
+        hybrid = c.bf.enabled && c.bf.splitTable > 0;
+        tage.init(c.tage, &hist, hybrid ? &hist2 : nullptr, hybrid ? c.bf.splitTable : 1 << 30);
+        sc.init(&hist, c.scScale); bf.init(c.bf);
         longest = *std::max_element(c.tage.histLen.begin(), c.tage.histLen.end());
     }
     bool predict(uint64_t pc, BranchInfo &bi) {
@@ -462,14 +470,25 @@ class TageSCL {
         if (bf.c.enabled) bf.update(pc, taken);
     }
     void updateHistory(uint64_t pc, uint8_t type, bool taken, uint64_t target) {
+        const int bit = histBit(pc, type, taken, target);
         if (bf.c.enabled) {
-            if (type == BR_COND) { bf.cond++; if (!pendingPush) { bf.filteredCond++; pendingPush = true; return; } }
-            else if (bf.c.filterUncond && (type == BR_JUMP || type == BR_CALL)) { bf.filteredOther++; return; }
-            bf.pushed++;
+            if (hybrid) hist.push(bit, pc);  // unfiltered stream for short tables / SC / helper
+            Hist &fh = hybrid ? hist2 : hist;
+            bool keep = true;
+            if (type == BR_COND) { bf.cond++; if (!pendingPush) { bf.filteredCond++; keep = false; } pendingPush = true; }
+            else if (bf.c.filterUncond && (type == BR_JUMP || type == BR_CALL)) { bf.filteredOther++; keep = false; }
+            if (keep) { bf.pushed++; fh.push(bit, pc); }
+            return;
         }
-        hist.push(histBit(pc, type, taken, target), pc);
+        hist.push(bit, pc);
     }
-    uint64_t storageBits() const { return tage.storageBits() + loop.storageBits() + sc.storageBits() + hist.storageBits(longest) + bf.storageBits(); }
+    // In the hybrid, the unfiltered buffer only needs the longest unfiltered table's length (plus SC's 32).
+    uint64_t histBits() const {
+        if (!hybrid) return hist.storageBits(longest);
+        int shortLongest = std::max(32, tage.cfg.histLen[std::max(0, bf.c.splitTable - 1)]);
+        return hist.storageBits(shortLongest) + hist2.storageBits(longest);
+    }
+    uint64_t storageBits() const { return tage.storageBits() + loop.storageBits() + sc.storageBits() + histBits() + bf.storageBits(); }
 };
 
 // ---------------------------------------------------------------- Plan 1 corrector
@@ -727,13 +746,14 @@ class Plan1Predictor : public DirectionPredictor {
     Plan1Predictor(const BaseConfig &c, const HBCConfig &hc) { b.init(c); hbc.init(hc, &b.hist); hbc.baseLongest = b.longest; }
     // Offline sparse variant: only hinted PCs are admitted and their sparse positions come from the hint.
     void setOffline(HintMap m) { hm = std::move(m); hbc.offline = &hm; }
+    static constexpr int kOfflinePcBits = 16;  // charged per hinted PC: on-chip admission whitelist entry
     const HintMap *hints() const override { return hbc.offline ? &hm : nullptr; }
     bool predict(uint64_t pc, BranchInfo &bi) override { b.predict(pc, bi); return hbc.predict(pc, bi); }
     void update(uint64_t pc, bool taken, BranchInfo &bi) override { b.update(pc, taken, bi); hbc.update(pc, taken, bi); }
     void updateHistory(uint64_t pc, uint8_t type, bool taken, uint64_t target) override { b.updateHistory(pc, type, taken, target); }
     uint64_t storageBits() const override {
         // the shared global history is charged once, at the longer of the two lengths
-        return b.storageBits() + hbc.storageBits();
+        return b.storageBits() + hbc.storageBits() + (hbc.offline ? hm.size() * kOfflinePcBits : 0);
     }
     HardBranchCorrector *corrector() override { return &hbc; }
     TageSCL *base() override { return &b; }
@@ -764,9 +784,13 @@ class HintedPredictor : public DirectionPredictor {
     }
     void update(uint64_t pc, bool taken, BranchInfo &bi) override { b.update(pc, taken, bi); }
     void updateHistory(uint64_t pc, uint8_t type, bool taken, uint64_t target) override { b.updateHistory(pc, type, taken, target); }
-    // History bits beyond the baseline's longest length are needed to evaluate hints (positions < 1024).
-    static uint64_t extraBits(int longest) { return (uint64_t)std::max(0, kHintBaseFeature - longest); }
-    uint64_t storageBits() const override { return b.storageBits() + extraBits(b.longest); }
+    // Charged conservatively as if every active hint sat in an on-chip hint buffer (kHintEncodingBits
+    // each), plus history bits beyond the baseline's longest length (hint positions reach 1023).
+    static uint64_t activeHints(const HintMap &m) { uint64_t n = 0; for (auto &kv : m) n += kv.second.mode != 0; return n; }
+    static uint64_t extraBits(int longest, const HintMap &m) {
+        return (uint64_t)std::max(0, kHintBaseFeature - longest) + activeHints(m) * kHintEncodingBits;
+    }
+    uint64_t storageBits() const override { return b.storageBits() + extraBits(b.longest, hm); }
     const HintMap *hints() const override { return &hm; }
     TageSCL *base() override { return &b; }
 };
@@ -789,12 +813,13 @@ inline TageConfig makeTage(double scale, int maxHist) {
     return t;
 }
 
-inline BaseConfig fitBaseline(uint64_t budgetBits, uint64_t reservedBits, int scScale, int maxHist) {
+inline BaseConfig fitBaseline(uint64_t budgetBits, uint64_t reservedBits, int scScale, int maxHist,
+                              const BiasFilterConfig &bf = BiasFilterConfig{}) {
     double lo = 0.05, hi = 8.0;
     BaseConfig best;
     for (int it = 0; it < 60; it++) {
         double mid = 0.5 * (lo + hi);
-        BaseConfig c; c.tage = makeTage(mid, maxHist); c.scScale = scScale;
+        BaseConfig c; c.tage = makeTage(mid, maxHist); c.scScale = scScale; c.bf = bf;
         TageSCL tmp; tmp.init(c);
         if (tmp.storageBits() + reservedBits <= budgetBits) { lo = mid; best = c; } else hi = mid;
     }
