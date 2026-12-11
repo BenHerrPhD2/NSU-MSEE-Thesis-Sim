@@ -258,7 +258,8 @@ static void buildProfile(const std::vector<BrRec> &tr, double thr, Profile &P) {
 
 // ---------------------------------------------------------------- configuration
 struct Spec {
-    std::string fam = "bimodal", text; uint64_t B = 8192; int loop = 0; bool loopHint = false; double bias = 0; bool corr = false; int theta = 24;
+    std::string fam = "bimodal", text; uint64_t B = 8192; int loop = 0; bool loopHint = false; double bias = 0; bool corr = false; int theta = 24; uint64_t flush = 0; bool retainLoop = false;
+    bool retainHist = false, retainBim = false, retainTagged = false; uint64_t rbim = 0;  // E7b
 };
 static Spec parseSpec(const std::string &s) {
     Spec c; c.text = s;
@@ -272,6 +273,16 @@ static Spec parseSpec(const std::string &s) {
         else if (k == "bias") c.bias = atof(v.c_str());
         else if (k == "corr") c.corr = atoi(v.c_str()) != 0;
         else if (k == "theta") c.theta = atoi(v.c_str());
+        else if (k == "flush") c.flush = strtoull(v.c_str(), nullptr, 10);
+        else if (k == "retain") {  // '+'-separated subset of loop,hist,bim,tagged
+            std::stringstream ss(v); std::string t;
+            while (std::getline(ss, t, '+')) {
+                if (t == "loop") c.retainLoop = true; else if (t == "hist") c.retainHist = true;
+                else if (t == "bim") c.retainBim = true; else if (t == "tagged") c.retainTagged = true;
+                else { fprintf(stderr, "bad retain %s\n", t.c_str()); exit(1); }
+            }
+        }
+        else if (k == "rbim") c.rbim = strtoull(v.c_str(), nullptr, 10);  // E7b: retained N-entry seed bimodal
         else { fprintf(stderr, "bad spec key %s\n", k.c_str()); exit(1); }
     }
     return c;
@@ -319,11 +330,35 @@ static std::string run(const Spec &sp, const std::vector<BrRec> &tr, const Profi
         hb.reset(new bp::HardBranchCorrector); hb->init(microHbc(sp.theta), &hh); hb->baseLongest = 0;
         extras += hb->storageBits();  // includes its own 64-bit history window (charged in full)
     }
+    // E7b: separate retained seed bimodal (2*rbim bits, charged to the budget); it shadows every update
+    // and re-seeds the TAGE base table on each flush.
+    std::vector<int8_t> seed(sp.rbim, 2);
+    extras += 2 * sp.rbim;
     if (extras > sp.B && sp.fam != "nt" && sp.fam != "btfn") { printf("{\"spec\":\"%s\",\"error\":\"extras exceed budget\"}\n", sp.text.c_str()); return ""; }
+    if ((sp.retainHist || sp.retainBim || sp.retainTagged || sp.rbim) && sp.fam != "tage") { fprintf(stderr, "E7b retention needs tage\n"); exit(1); }
     std::unique_ptr<Dir> base = makeBase(sp.fam, sp.B > extras ? sp.B - extras : 0);
-    Result r;
+    uint64_t retainedBits = (sp.retainLoop && loop ? loop->bits() : 0) + 2 * sp.rbim;
+    if (auto *tl = dynamic_cast<TageLite *>(base.get())) {
+        if (sp.retainHist) retainedBits += tl->L.back();
+        if (sp.retainBim) retainedBits += 2 * tl->bim.size();
+        if (sp.retainTagged) { retainedBits += 4; for (int i = 0; i < tl->T; i++) retainedBits += (uint64_t)tl->n[i] * (4 + tl->tb); }
+    }
+    Result r; uint64_t nextFlush = sp.flush ? sp.flush : ~0ull, nFlush = 0;
     for (const BrRec &b : tr) {
         r.inst += b.ninst;
+        if (r.inst >= nextFlush) {  // model loss of predictor state (power-gated sleep / full eviction by other task)
+            std::unique_ptr<Dir> nb = makeBase(sp.fam, sp.B > extras ? sp.B - extras : 0);
+            auto *o = dynamic_cast<TageLite *>(base.get()), *n = dynamic_cast<TageLite *>(nb.get());
+            if (o && n) {
+                if (!seed.empty()) for (size_t i = 0; i < n->bim.size(); i++) n->bim[i] = seed[i % seed.size()];
+                if (sp.retainHist) n->g = o->g;
+                if (sp.retainBim) n->bim = o->bim;
+                if (sp.retainTagged) { n->tab = o->tab; n->useAlt = o->useAlt; }
+            }
+            base = std::move(nb);
+            if (loop && !sp.retainLoop) { loop.reset(new Loop(sp.loop)); if (sp.loopHint) { loop->hinted = true; loop->trip = &P->trip; } }
+            nextFlush += sp.flush; nFlush++;
+        }
         if (b.type == BR_COND) {
             bool back = b.target && b.target < b.pc;
             int conf = 0; bool pred, hinted = false;
@@ -344,6 +379,7 @@ static std::string run(const Spec &sp, const std::vector<BrRec> &tr, const Profi
             if (usedLoop) { r.loopUsed++; r.loopMiss += loop->lp != t; }
             if (bi.override_) { r.ovr++; (bi.hbPred == t ? r.goodOvr : r.badOvr)++; }
             if (!hinted) {
+                if (!seed.empty()) ctr2(seed[pcIdx(b.pc) % seed.size()], t);
                 base->update(b.pc, b.target, t);
                 if (loop) loop->update(b.pc, b.target, t, basePred, basePred != t);
                 if (hb) hb->update(b.pc, t, bi);
@@ -362,21 +398,94 @@ static std::string run(const Spec &sp, const std::vector<BrRec> &tr, const Profi
       << ",\"inst\":" << r.inst << ",\"cond\":" << r.cond << ",\"cond_back\":" << r.condBack << ",\"miss\":" << r.miss
       << ",\"miss_back\":" << r.missBack << ",\"miss_fwd\":" << r.missFwd << ",\"meas_inst\":" << r.measInst << ",\"meas_miss\":" << r.measMiss
       << ",\"hint_cond\":" << r.hintCond << ",\"hint_miss\":" << r.hintMiss << ",\"loop_used\":" << r.loopUsed << ",\"loop_miss\":" << r.loopMiss
-      << ",\"overrides\":" << r.ovr << ",\"good_overrides\":" << r.goodOvr << ",\"bad_overrides\":" << r.badOvr;
+      << ",\"overrides\":" << r.ovr << ",\"good_overrides\":" << r.goodOvr << ",\"bad_overrides\":" << r.badOvr << ",\"flushes\":" << nFlush << ",\"retained_bits\":" << retainedBits;
     if (P) o << ",\"hinted_static\":" << (sp.bias > 0 ? P->biasDir.size() : 0) << ",\"loop_hints\":" << (sp.loopHint ? P->trip.size() : 0)
              << ",\"profile_static_cond\":" << P->staticCond;
+    o << "}";
+    return o.str();
+}
+// ---------------------------------------------------------------- E8: two tasks time-sharing one predictor
+// Task A (measured) runs qa instructions, then task B runs qb instructions, repeat until A's trace ends
+// (B wraps around). B's code is placed in a distinct address region (PC + kBOffset), as two tasks in
+// separate flash regions would be. ctx selects what happens at each switch:
+//   shared    - nothing; both tasks share all predictor state (pollution only)
+//   saveloop  - TAGE/bimodal shared; the loop predictor is saved/restored per task (156 bits of context)
+//   flushall  - all dynamic state flushed at every switch (isolation, e.g. a security barrier)
+//   flushsave - base flushed at every switch, loop predictor saved/restored per task
+//   flushkeep - base flushed at every switch, one loop predictor retained but shared by both tasks
+struct MTSpec { Spec s; uint64_t qa = 10000, qb = 10000; std::string ctx = "shared"; };
+static constexpr uint64_t kBOffset = 0x40000000ull;
+
+static std::string runMT(const MTSpec &m, const std::vector<BrRec> &A, const std::vector<BrRec> &B,
+                         const Profile *PA, const Profile *PB) {
+    const Spec &sp = m.s;
+    if (sp.corr || sp.loopHint || sp.flush) { fprintf(stderr, "runMT: corr/loophint/flush unsupported\n"); exit(1); }
+    if (sp.bias > 0 && (!PA || !PB)) { fprintf(stderr, "runMT: bias needs both profiles\n"); exit(1); }
+    bool perTaskLoop = m.ctx == "saveloop" || m.ctx == "flushsave", flushBase = m.ctx == "flushall" || m.ctx == "flushsave" || m.ctx == "flushkeep";
+    bool keepShared = m.ctx == "flushkeep";
+    if (!perTaskLoop && !flushBase && m.ctx != "shared") { fprintf(stderr, "bad ctx %s\n", m.ctx.c_str()); exit(1); }
+    std::unique_ptr<Loop> loops[2];
+    if (sp.loop > 0) { loops[0].reset(new Loop(sp.loop)); loops[1].reset(new Loop(sp.loop)); }
+    uint64_t extras = loops[0] ? loops[0]->bits() : 0;
+    auto avail = [&] { return sp.B > extras ? sp.B - extras : 0; };
+    std::unique_ptr<Dir> base = makeBase(sp.fam, avail());
+    struct St { uint64_t inst = 0, cond = 0, miss = 0, loopUsed = 0, loopMiss = 0, hintCond = 0; } st[2];
+    uint64_t switches = 0, bWraps = 0; size_t ia = 0, ib = 0; int task = 0; uint64_t left = m.qa;
+    while (ia < A.size()) {
+        BrRec b;
+        if (task == 0) b = A[ia++];
+        else { b = B[ib++]; b.pc += kBOffset; if (b.target) b.target += kBOffset; if (ib == B.size()) { ib = 0; bWraps++; } }
+        Loop *loop = loops[perTaskLoop ? task : 0].get();
+        const Profile *P = task == 0 ? PA : PB;
+        St &s = st[task];
+        s.inst += b.ninst;
+        if (b.type == BR_COND) {
+            int conf = 0; bool pred, hinted = false;
+            if (sp.bias > 0) {
+                auto hit = P->biasDir.find(task == 0 ? b.pc : b.pc - kBOffset);
+                if (hit != P->biasDir.end()) { hinted = true; pred = hit->second; }
+            }
+            if (!hinted) pred = base->predict(b.pc, b.target, conf);
+            bool basePred = pred, usedLoop = false;
+            if (!hinted && loop && loop->predict(b.pc, b.target) && loop->with >= 0) { pred = loop->lp; usedLoop = true; }
+            bool t = b.taken;
+            s.cond++; s.miss += pred != t; s.hintCond += hinted;
+            if (usedLoop) { s.loopUsed++; s.loopMiss += loop->lp != t; }
+            if (!hinted) { base->update(b.pc, b.target, t); if (loop) loop->update(b.pc, b.target, t, basePred, basePred != t); }
+        }
+        base->pushHist(bp::histBit(b.pc, b.type, b.taken, b.target));
+        if (b.ninst >= left) {  // quantum expired: context switch
+            task ^= 1; left = task ? m.qb : m.qa; switches++;
+            if (flushBase) {
+                base = makeBase(sp.fam, avail());
+                if (loops[0] && !perTaskLoop && !keepShared) loops[0].reset(new Loop(sp.loop));
+            }
+        } else left -= b.ninst;
+    }
+    std::ostringstream o;
+    o << "{\"spec\":\"" << sp.text << "\",\"ctx\":\"" << m.ctx << "\",\"qa\":" << m.qa << ",\"qb\":" << m.qb
+      << ",\"bits\":" << base->bits() + extras << ",\"ctx_bits\":" << (perTaskLoop ? extras : 0)
+      << ",\"switches\":" << switches << ",\"b_wraps\":" << bWraps;
+    const char *nm[2] = {"a", "b"};
+    for (int k = 0; k < 2; k++)
+        o << ",\"" << nm[k] << "_inst\":" << st[k].inst << ",\"" << nm[k] << "_cond\":" << st[k].cond << ",\"" << nm[k] << "_miss\":" << st[k].miss
+          << ",\"" << nm[k] << "_loop_used\":" << st[k].loopUsed << ",\"" << nm[k] << "_loop_miss\":" << st[k].loopMiss
+          << ",\"" << nm[k] << "_hint_cond\":" << st[k].hintCond;
     o << "}";
     return o.str();
 }
 }  // namespace emb
 
 int main(int argc, char **argv) {
-    std::vector<std::string> specs; std::string trace, prof; uint64_t warmup = 0; double thr = 0.99;
+    std::vector<std::string> specs, mts; std::string trace, prof, other, otherProf; uint64_t warmup = 0; double thr = 0.99;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         if (a == "--cfg") specs.push_back(argv[++i]);
         else if (a == "--profile") prof = argv[++i];
         else if (a == "--warmup") warmup = strtoull(argv[++i], nullptr, 10);
+        else if (a == "--other") other = argv[++i];               // E8: second task's trace
+        else if (a == "--other-profile") otherProf = argv[++i];
+        else if (a == "--mt") mts.push_back(argv[++i]);           // E8: "QA,QB,CTX"
         else trace = a;
     }
     if (trace.empty() || specs.empty()) { fprintf(stderr, "usage: embsim [--profile p.bpt] --cfg SPEC ... trace.bpt\n"); return 1; }
@@ -389,6 +498,25 @@ int main(int argc, char **argv) {
         std::vector<BrRec> pt;
         if (!loadTrace(prof, pt)) { fprintf(stderr, "cannot load %s\n", prof.c_str()); return 1; }
         P.reset(new emb::Profile); emb::buildProfile(pt, thr, *P);
+    }
+    if (!mts.empty()) {
+        if (other.empty()) { fprintf(stderr, "--mt needs --other\n"); return 1; }
+        std::vector<BrRec> trB;
+        if (!loadTrace(other, trB) || trB.empty()) { fprintf(stderr, "cannot load %s\n", other.c_str()); return 1; }
+        std::unique_ptr<emb::Profile> PB;
+        if (!otherProf.empty()) {
+            std::vector<BrRec> pt;
+            if (!loadTrace(otherProf, pt)) { fprintf(stderr, "cannot load %s\n", otherProf.c_str()); return 1; }
+            PB.reset(new emb::Profile); emb::buildProfile(pt, thr, *PB);
+        }
+        for (auto &m : mts) {
+            emb::MTSpec ms; char ctx[32] = {0};
+            unsigned long long qa, qb;
+            if (sscanf(m.c_str(), "%llu,%llu,%31s", &qa, &qb, ctx) != 3 || !qa || !qb) { fprintf(stderr, "bad --mt %s\n", m.c_str()); return 1; }
+            ms.qa = qa; ms.qb = qb; ms.ctx = ctx;
+            for (auto &s : sp) { ms.s = s; printf("%s\n", emb::runMT(ms, tr, trB, P.get(), PB.get()).c_str()); }
+        }
+        return 0;
     }
     for (auto &s : sp) { std::string out = emb::run(s, tr, P.get(), warmup); if (!out.empty()) printf("%s\n", out.c_str()); }
     return 0;
