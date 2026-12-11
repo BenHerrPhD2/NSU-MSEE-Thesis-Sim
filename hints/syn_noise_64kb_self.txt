@@ -1,0 +1,7 @@
+# mkhints budget=64KB top=64 profile_misses=1228160 selected_pc_misses=1228151 files=traces/synthetic/syn_noise.bpt 
+# pc mode k p0 p1 p2 p3 table mask nsparse sparse...  (validation_gain samples)
+400100 0 0 0 0 0 0 0 0 8 861 475 460 64 1000 491 191 325   # gain=0 samples=16067 profile_misses=780240
+400140 0 0 0 0 0 0 0 0 8 31 700 936 892 460 646 850 563   # gain=0 samples=16067 profile_misses=233670
+400200 1 2 789 69 0 0 6 15 8 666 789 742 483 514 918 117 109   # gain=91 samples=16234 profile_misses=97481
+400280 0 0 0 0 0 0 0 0 8 80 591 183 973 865 607 579 815   # gain=0 samples=16234 profile_misses=97137
+400240 0 0 0 0 0 0 0 0 8 362 936 653 867 668 307 571 938   # gain=0 samples=16234 profile_misses=19623

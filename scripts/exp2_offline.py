@@ -8,7 +8,7 @@ for ChampSim, another input for the QEMU programs, another seed for the syntheti
     the Plan 1 helper (online scouting disabled for those entries).
 Variants (equal budget; hint buffers / whitelist charged against TAGE):
   base, plan1 (online admission), hint, plan1_offline, and hint_self = hints built from the evaluation
-  trace itself (NOT a valid result; an upper bound on what this hint form can extract).
+  trace itself (NOT a valid result; a reference for what this hint form can extract).
 Writes results/exp2_per_trace.csv and results/exp2_offline.md.
 """
 import csv
@@ -104,9 +104,12 @@ def main():
     L = ["# Experiment 2: offline hints from a held-out profile (equal budget)", "",
          "Profile = a different SimPoint (ChampSim), a different input (QEMU programs) or a different seed (synthetic).",
          "Hard branches = top 64 static branches by baseline mispredictions on the profile (>= 50 misses).",
-         "`hint_self` profiles the evaluation trace itself: it is an upper bound for this hint form, not a result.", "",
+         "`hint_self` profiles the evaluation trace itself: a reference for how much this hint form can extract when the",
+         "profile matches exactly; it is NOT a valid result and, because formula selection is greedy and thresholded, not a strict bound.",
+         "Storage: each active hint is charged 97 bits (on-chip hint buffer) plus history bits up to position 1023; nothing is",
+         "charged when no hint is active. The offline Plan 1 map charges 16 bits per whitelisted branch.", "",
          "Suite mean MPKI (mean per-trace % reduction vs equal-budget baseline; positive is better):", "",
-         "| Budget | Suite | Baseline | Plan 1 online | Whisper-style hints | Plan 1 offline map | Hints, self-profile (bound) |",
+         "| Budget | Suite | Baseline | Plan 1 online | Whisper-style hints | Plan 1 offline map | Hints, self-profile (reference) |",
          "|---|---|---|---|---|---|---|"]
     for b in (32, 64):
         for sn, ts in SUITES.items():
@@ -116,7 +119,7 @@ def main():
                 cells.append(f"{m:.3f}" if v == "base" else f"{m:.3f} ({sum(pct(b, v, t) for t in ts) / len(ts):+.2f}%)")
             L.append(f"| {b} KB | {sn} | " + " | ".join(cells) + " |")
     L += ["", "Per trace at 32 KB (% MPKI reduction; overrides correct/wrong):", "",
-          "| Trace | Base MPKI | Base misses on hinted PCs | Active hints | Hints | Hint overrides | Plan 1 offline | Offline overrides | Plan 1 online | Self-profile bound |",
+          "| Trace | Base MPKI | Base misses on hinted PCs | Active hints | Hints | Hint overrides | Plan 1 offline | Offline overrides | Plan 1 online | Self-profile reference |",
           "|---|---|---|---|---|---|---|---|---|---|"]
     for t in PAIRS:
         h = R[(32, "hint", t)]; o = R[(32, "plan1_offline", t)]; hs, os_ = h["segments"][0], o["segments"][0]

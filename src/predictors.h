@@ -787,8 +787,9 @@ class HintedPredictor : public DirectionPredictor {
     // Charged conservatively as if every active hint sat in an on-chip hint buffer (kHintEncodingBits
     // each), plus history bits beyond the baseline's longest length (hint positions reach 1023).
     static uint64_t activeHints(const HintMap &m) { uint64_t n = 0; for (auto &kv : m) n += kv.second.mode != 0; return n; }
-    static uint64_t extraBits(int longest, const HintMap &m) {
-        return (uint64_t)std::max(0, kHintBaseFeature - longest) + activeHints(m) * kHintEncodingBits;
+    static uint64_t extraBits(int longest, const HintMap &m) {  // nothing is charged when no hint is active
+        uint64_t n = activeHints(m);
+        return n ? (uint64_t)std::max(0, kHintBaseFeature - longest) + n * kHintEncodingBits : 0;
     }
     uint64_t storageBits() const override { return b.storageBits() + extraBits(b.longest, hm); }
     const HintMap *hints() const override { return &hm; }

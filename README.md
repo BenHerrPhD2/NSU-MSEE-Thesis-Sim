@@ -12,6 +12,13 @@ perceptron helper to a TAGE-SC-L-style baseline. The helper may change the basel
 > does help on the synthetic patterns it was built for: −1.9% MPKI on `syn_longcorr` and −0.7% on
 > `syn_xorcorr`. Without the confidence gate, it is clearly harmful on real programs.
 > All numbers come from `results/summary.md` and `results/per_trace.csv`.
+>
+> **Follow-up experiments (§9):** a bias-free global history did not help (−0.1% to −1.1% suite-mean
+> change). Offline hints from a held-out profile were within ±1% on real programs, except
+> `sqlite_queries` (+5.4% with the offline Plan 1 map) and `perl_regex` (+2.4% with Whisper-style
+> hints). In a dependence-chain analysis of the 7 real programs, 79% of baseline mispredictions depend on
+> a load whose address a stride predictor misses. Only 15% have a short, repeatable chain that a runahead
+> engine could plausibly precompute. Combined summary: `results/followup_summary.md`.
 
 ---
 
@@ -32,6 +39,9 @@ perceptron helper to a TAGE-SC-L-style baseline. The helper may change the basel
 | `gem5_ext/plan1/` | gem5 v26 wrapper (`Plan1BP`, a `ConditionalPredictor` used by `BPredUnit`) around the same `predictors.h` classes |
 | `gem5_ext/run_gem5.py` | gem5 SE configuration that uses X86O3CPU with `Plan1BP` |
 | `results/` | `summary.md`, `per_trace.csv`, `phase_change.csv`, `tuning_32kb.csv`, and the `cold_start_*.png` / `phase_change_*.png` plots |
+| `tools/mkhints.cc` | Offline hint builder (Exp. 2): profiles a held-out run, emits Whisper-style formulas and an offline sparse map (`bin/mkhints`) |
+| `scripts/exp1_biasfree.py`, `exp2_offline.py`, `exp3_runahead.py` | Follow-up experiments → `results/exp1_*`, `exp2_*`, `exp3_*`, `followup_summary.md` |
+| `traces/qemu_v2/`, `traces/qemu_dep/` | QEMU traces regenerated in one session together with the profile inputs (Exp. 1–2), and with dependence-slice records (Exp. 3) |
 
 ### 2. Build and run
 
@@ -265,3 +275,94 @@ cd ~/gem5 && scons EXTRAS=$HOME/branch_predictor_prototype/gem5_ext build/X86/ge
 cd ~/branch_predictor_prototype && gcc -O2 -static -o gem5_ext/workloads/kernels gem5_ext/workloads/kernels.c
 ~/gem5/build/X86/gem5.opt -d gem5_runs/plan1 gem5_ext/run_gem5.py --variant plan1 --budget-kb 32 gem5_ext/workloads/kernels
 ```
+
+### 9. Follow-up experiments (bias-free history, offline hints, runahead feasibility)
+
+All three use the same trace simulator, budgets and accounting as §5. The QEMU traces for these runs
+are in `traces/qemu_v2/`. They were regenerated in one session together with the profile inputs, so that
+static-branch addresses match between profile and evaluation runs. Their baseline MPKI differs from
+`traces/qemu/` by under 1%. Full tables: `results/exp1_biasfree.md`, `results/exp2_offline.md` and
+`results/exp3_runahead.md`. The combined summary is `results/followup_summary.md`.
+
+**Exp. 1: Bias-free history** (`biasfree`, `--bf key=value`; Gope & Lipasti-style). A conditional branch
+enters the global/path history only after a 2-bit-per-entry filter has seen it go both ways. In the
+hybrid mode (`splitTable=k`), only tagged tables ≥ k read the filtered history; the short tables, the
+SC and the helper keep the normal history. The filter, the second history buffer and its folded
+registers are charged against TAGE.
+- Tuning covered 192 configurations on the 7 real tuning traces. The parameters were filter size,
+  tag bits, also filtering direct jumps and calls, split point, periodic reset, and 1x/2x history length.
+  **No configuration beat the baseline.** The best was the mildest one: `entries=1024 splitTable=8`,
+  at −0.014%.
+- Evaluation of that configuration (suite mean of per-trace % change; positive is better):
+  - 32 KB: ChampSim −0.36%, QEMU −0.13%.
+  - 64 KB: ChampSim −0.40%, QEMU −1.10%.
+  - Combined with Plan 1, it was no better than Plan 1 alone.
+- The largest loss was `perl_regex` at −2.1% (32 KB) and −6.8% (64 KB). The filter removes 58% of its
+  conditional branches from history.
+- Doubling history length without the filter was also worse (−1.09% on tuning). On these traces the
+  longer reach that filtering buys is not useful, which is consistent with §5.
+
+**Exp. 2: Offline hints from a held-out profile** (`hint`, `plan1_offline`, `--hints FILE`, `bin/mkhints`).
+- **Profiles are always a different run of the same binary.** For ChampSim this is a different SimPoint; for
+  the QEMU programs a different input file, query set or options; for the synthetic traces a different seed.
+- **Which branches get hints.** `mkhints` replays the equal-budget baseline on the profile and takes the top 64
+  static branches by mispredictions.
+- **Whisper-style formulas.** For each of those branches, `mkhints` greedily picks up to 4 features from
+  history positions 0–1023 and the baseline's own prediction. These features index a 16-cell direction
+  table. A formula is kept only if it saves ≥1% (≥10) of mispredictions on held-out profile samples. It is
+  applied either always or only at low TAGE confidence. This is a simplified form of Whisper, not the
+  paper's hashed-history formulas.
+- **Offline Plan 1 map.** The same branches form a whitelist for the helper. Each one gets its top-8
+  history positions ranked by correlation with the outcome, and online scouting is turned off for it.
+- **Storage.** Each active hint is charged 97 bits plus history up to 1023. Each whitelist entry is charged
+  16 bits.
+
+Results:
+- **32 KB QEMU suite** (mean per-trace % change vs. baseline):
+
+  | Plan 1 online | Whisper-style hints | Plan 1 offline map |
+  |---|---|---|
+  | +0.74% | +0.71% | +0.92% |
+
+  Suite-mean MPKI is 2.529 for the baseline, 2.521 with hints and 2.526 with the offline map.
+- **Per program.** These are the only results that clear noise:
+  - `sqlite_queries`: +5.4% with the offline map (288 correct / 2 wrong overrides), against +4.5% online.
+  - `perl_regex`: +2.4% with hints.
+- **ChampSim.** Hints give −0.05% and the offline map −0.92%. For mcf, astar, bzip2 and xalancbmk the profile
+  SimPoint and the evaluation SimPoint execute disjoint code, so 0% of evaluation misses fall on hinted
+  branches. A profile from a different phase of the same binary often does not transfer.
+- **Synthetic.** Hints give +12.4% on `syn_longcorr` and +6.6% on `syn_xorcorr`. They capture the planted
+  non-linear and long-distance correlations that the online helper only partly learns.
+- **Interpretation.** Real programs rarely have a few-bit history formula that survives a change of input. The
+  self-profile reference, which builds hints from the evaluation trace itself, is only +0.82% on QEMU. So
+  the main limit is the signal, not the transfer from profile to evaluation.
+
+**Exp. 3: Branch-runahead feasibility** (QEMU plugin option `deps=FILE`; `DEPS=1 TDIR=traces/qemu_dep
+scripts/gen_qemu_traces.sh`).
+- **What the plugin records.** It tracks register data flow from Capstone's explicit and implicit read/write
+  sets, with sub-registers folded together and RSP/RIP treated as always ready. It tracks memory data flow
+  as store→load at 8-byte granularity. For every conditional branch it writes an 18-byte record describing
+  the backward slice, back to the previous instance of the same branch (as in Branch Runahead's chain
+  extraction). The record contains size, depth, loads, loads whose address a stride predictor misses, the
+  distance to those loads, the iteration length, and a static-signature hash.
+- **How it is analysed.** `exp3_runahead.py` replays the 32 KB baseline (`bpsim --dump-miss`) and classifies its
+  mispredictions. A misprediction counts as "feasible" when its slice is bounded, ≤32 instructions,
+  repeatable, and contains no unpredictable-address load.
+- **Overall result.** Miss-weighted over 531K mispredictions: **79% have an unpredictable-address load in the
+  chain, and only 15% are feasible.**
+
+  | Program | Feasible share of mispredictions |
+  |---|---|
+  | bzip2 | 97% (few branches, stride loads; base MPKI only 0.24) |
+  | sqlite | 49% |
+  | gzip | 27% |
+  | xz | 20% |
+  | python | 14% |
+  | perl | 12% |
+  | sort | 8% (87% of its misses depend on an unpredictable-address load, likely in the line comparisons) |
+
+- **Interpretation.** Runahead for these programs would mostly need value or address prediction for the loads
+  in the chain (Plan 2 territory), not just early execution of the chain itself.
+- **Limits.** This is a trace analysis only: no timing, no runahead engine model, and no MPKI change claimed.
+  Chains crossing more than 4096 instructions or 255 nodes are truncated. The stride predictor is
+  last-address + last-stride with unlimited entries, which is optimistic.

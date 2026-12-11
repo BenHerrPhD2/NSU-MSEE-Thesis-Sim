@@ -1,0 +1,9 @@
+# mkhints budget=32KB top=64 profile_misses=14593 selected_pc_misses=13156 files=traces/champsim/464.h264ref-30B.bpt 
+# pc mode k p0 p1 p2 p3 table mask nsparse sparse...  (validation_gain samples)
+44184a 0 0 0 0 0 0 0 0 8 19 24 29 84 141 146 89 42   # gain=0 samples=17006 profile_misses=11876
+43a608 0 0 0 0 0 0 0 0 8 90 139 93 52 94 46 137 50   # gain=0 samples=5925 profile_misses=550
+43a63d 0 0 0 0 0 0 0 0 8 51 49 45 137 97 77 75 52   # gain=0 samples=5781 profile_misses=343
+441890 0 0 0 0 0 0 0 0 8 265 28 774 769 850 779 860 23   # gain=0 samples=17006 profile_misses=213
+441880 0 0 0 0 0 0 0 0 8 22 34 26 24 17 31 50 48   # gain=0 samples=28380 profile_misses=70
+43a597 0 0 0 0 0 0 0 0 8 236 240 363 358 294 220 114 186   # gain=0 samples=202 profile_misses=54
+439e66 0 0 0 0 0 0 0 0 8 24 43 50 57 59 129 131 188   # gain=0 samples=1630 profile_misses=50

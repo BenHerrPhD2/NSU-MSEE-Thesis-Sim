@@ -1,0 +1,28 @@
+# mkhints budget=32KB top=64 profile_misses=19688 selected_pc_misses=18585 files=traces/qemu_v2/prof_perl_regex.bpt 
+# pc mode k p0 p1 p2 p3 table mask nsparse sparse...  (validation_gain samples)
+400019f6ef 2 4 6 517 432 691 1284 13695 8 122 185 188 69 57 21 181 34   # gain=89 samples=22478 profile_misses=4550
+40001589bf 0 0 0 0 0 0 0 0 8 18 71 69 22 37 68 47 45   # gain=0 samples=26142 profile_misses=3889
+400019f6d3 2 4 127 899 595 715 56456 57343 8 101 194 280 112 95 104 270 267   # gain=46 samples=14657 profile_misses=1925
+400019a47f 1 1 0 0 0 0 1 1 8 136 128 123 122 104 75 71 58   # gain=78 samples=3968 profile_misses=1613
+400013302d 2 4 120 1003 545 824 57715 65407 8 26 23 24 16 25 20 63 88   # gain=49 samples=9541 profile_misses=1324
+40001966ce 0 0 0 0 0 0 0 0 8 99 254 91 279 22 319 238 117   # gain=0 samples=16026 profile_misses=614
+400019ee03 1 1 0 0 0 0 3 3 8 298 304 348 263 438 236 384 306   # gain=22 samples=3305 profile_misses=507
+4000158c73 0 0 0 0 0 0 0 0 8 32 26 27 21 446 684 630 570   # gain=0 samples=3649 profile_misses=448
+4000121b88 0 0 0 0 0 0 0 0 8 52 51 48 47 45 42 41 35   # gain=0 samples=4076 profile_misses=437
+4002d68bb0 0 0 0 0 0 0 0 0 8 46 21 42 40 25 84 79 70   # gain=0 samples=6587 profile_misses=406
+400015d005 0 0 0 0 0 0 0 0 8 42 16 30 36 74 103 135 23   # gain=0 samples=18441 profile_misses=406
+400013f430 2 4 951 1017 232 797 4119 5599 8 201 229 223 174 226 99 107 87   # gain=30 samples=19288 profile_misses=397
+4002d6a197 0 0 0 0 0 0 0 0 8 24 22 21 104 19 35 63 36   # gain=0 samples=9008 profile_misses=303
+4002d678e9 0 0 0 0 0 0 0 0 8 44 61 59 66 141 38 60 47   # gain=0 samples=17374 profile_misses=273
+400019bdb0 0 0 0 0 0 0 0 0 8 59 58 101 51 210 111 157 168   # gain=0 samples=5091 profile_misses=243
+40001a4874 0 0 0 0 0 0 0 0 8 310 337 330 262 257 255 247 228   # gain=0 samples=1712 profile_misses=219
+400019f328 0 0 0 0 0 0 0 0 8 47 81 70 33 212 96 56 83   # gain=0 samples=1201 profile_misses=162
+4002e24191 0 0 0 0 0 0 0 0 8 469 410 351 292 233 174 132 127   # gain=0 samples=430 profile_misses=125
+4002d67973 0 0 0 0 0 0 0 0 8 39 33 32 147 243 55 128 104   # gain=0 samples=15260 profile_misses=122
+4002e241c6 0 0 0 0 0 0 0 0 8 33 23 238 38 29 97 66 19   # gain=0 samples=18820 profile_misses=112
+4002e23833 0 0 0 0 0 0 0 0 8 565 564 551 547 544 646 612 585   # gain=0 samples=339 profile_misses=104
+4002e241bd 0 0 0 0 0 0 0 0 8 37 35 50 48 16 34 65 104   # gain=0 samples=28027 profile_misses=93
+40001a5aa6 0 0 0 0 0 0 0 0 8 147 20 159 231 64 158 161 45   # gain=0 samples=16826 profile_misses=91
+4002e241c2 0 0 0 0 0 0 0 0 8 70 61 72 122 127 155 37 172   # gain=0 samples=25290 profile_misses=78
+4002e241b8 0 0 0 0 0 0 0 0 8 36 34 44 115 38 40 104 33   # gain=0 samples=28836 profile_misses=74
+40001a6354 0 0 0 0 0 0 0 0 8 183 108 94 205 125 273 194 146   # gain=0 samples=10069 profile_misses=70

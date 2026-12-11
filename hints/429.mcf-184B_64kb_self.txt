@@ -1,0 +1,30 @@
+# mkhints budget=64KB top=64 profile_misses=573577 selected_pc_misses=573396 files=traces/champsim/429.mcf-184B.bpt 
+# pc mode k p0 p1 p2 p3 table mask nsparse sparse...  (validation_gain samples)
+402330 0 0 0 0 0 0 0 0 8 26 21 17 16 31 22 35 19   # gain=0 samples=16024 profile_misses=531744
+400617 0 0 0 0 0 0 0 0 8 21 23 32 34 18 43 45 54   # gain=0 samples=16759 profile_misses=12601
+4005dc 0 0 0 0 0 0 0 0 8 26 23 45 30 24 19 67 34   # gain=0 samples=16765 profile_misses=12170
+401d7f 0 0 0 0 0 0 0 0 8 17 18 26 27 35 36 45 44   # gain=0 samples=19184 profile_misses=3016
+4005ff 0 0 0 0 0 0 0 0 8 25 18 29 40 21 62 51 53   # gain=0 samples=16752 profile_misses=2143
+40236a 0 0 0 0 0 0 0 0 8 266 958 896 1004 788 171 149 967   # gain=0 samples=16049 profile_misses=2055
+402113 0 0 0 0 0 0 0 0 8 30 25 20 35 43 18 270 38   # gain=0 samples=16149 profile_misses=1865
+402353 0 0 0 0 0 0 0 0 8 557 303 136 131 144 677 902 774   # gain=0 samples=16062 profile_misses=1040
+402166 0 0 0 0 0 0 0 0 8 21 17 16 26 23 18 115 57   # gain=0 samples=19029 profile_misses=990
+40214f 0 0 0 0 0 0 0 0 8 32 31 115 35 110 107 41 39   # gain=0 samples=19082 profile_misses=983
+401b35 0 0 0 0 0 0 0 0 8 1023 1022 1021 1020 1019 1018 1017 1016   # gain=0 samples=3788 profile_misses=572
+401b47 0 0 0 0 0 0 0 0 8 24 61 17 25 18 43 76 40   # gain=0 samples=3315 profile_misses=554
+402121 0 0 0 0 0 0 0 0 8 16 27 32 22 17 43 42 87   # gain=0 samples=19082 profile_misses=532
+401c63 0 0 0 0 0 0 0 0 8 920 979 993 429 900 933 984 930   # gain=0 samples=23161 profile_misses=486
+4023bf 0 0 0 0 0 0 0 0 8 369 323 969 87 919 62 496 314   # gain=0 samples=4337 profile_misses=479
+401c83 0 0 0 0 0 0 0 0 8 37 45 49 38 50 40 46 41   # gain=0 samples=14733 profile_misses=452
+40214a 0 0 0 0 0 0 0 0 8 141 19 136 17 216 266 146 126   # gain=0 samples=3633 profile_misses=352
+401d6f 0 0 0 0 0 0 0 0 8 18 45 27 108 63 54 51 36   # gain=0 samples=23634 profile_misses=215
+401be3 0 0 0 0 0 0 0 0 8 619 860 852 669 393 676 483 654   # gain=0 samples=473 profile_misses=204
+401d9b 0 0 0 0 0 0 0 0 8 143 161 170 169 179 188 152 283   # gain=0 samples=14733 profile_misses=193
+401bce 0 0 0 0 0 0 0 0 8 47 684 479 20 44 390 156 954   # gain=0 samples=473 profile_misses=174
+402277 0 0 0 0 0 0 0 0 8 193 196 185 189 194 192 188 190   # gain=0 samples=23109 profile_misses=121
+4005e5 0 0 0 0 0 0 0 0 8 26 17 37 28 39 16 19 30   # gain=0 samples=16759 profile_misses=97
+402177 0 0 0 0 0 0 0 0 8 19 26 82 33 90 17 83 24   # gain=0 samples=16390 profile_misses=95
+401bf8 0 0 0 0 0 0 0 0 8 248 216 334 631 230 243 223 203   # gain=0 samples=473 profile_misses=82
+402232 0 0 0 0 0 0 0 0 8 17 25 33 41 21 37 49 69   # gain=0 samples=23177 profile_misses=71
+401b50 0 0 0 0 0 0 0 0 8 23 27 63 45 81 41 44 99   # gain=0 samples=2424 profile_misses=56
+40218b 0 0 0 0 0 0 0 0 8 28 36 16 35 25 31 20 17   # gain=0 samples=16389 profile_misses=54

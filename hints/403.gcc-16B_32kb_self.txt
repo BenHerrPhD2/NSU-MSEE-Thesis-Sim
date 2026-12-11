@@ -1,0 +1,18 @@
+# mkhints budget=32KB top=64 profile_misses=3705 selected_pc_misses=1263 files=traces/champsim/403.gcc-16B.bpt 
+# pc mode k p0 p1 p2 p3 table mask nsparse sparse...  (validation_gain samples)
+66580e 0 0 0 0 0 0 0 0 8 1023 1019 994 1011 1007 993 1013 1005   # gain=0 samples=16081 profile_misses=166
+47b816 0 0 0 0 0 0 0 0 8 66 40 459 399 400 89 834 651   # gain=0 samples=857 profile_misses=120
+645483 0 0 0 0 0 0 0 0 8 929 1016 558 911 787 804 963 590   # gain=0 samples=700 profile_misses=115
+45183e 0 0 0 0 0 0 0 0 8 84 33 38 45 69 22 46 27   # gain=0 samples=364 profile_misses=92
+5ed06f 0 0 0 0 0 0 0 0 8 25 23 50 20 32 21 59 37   # gain=0 samples=4199 profile_misses=86
+47a96f 0 0 0 0 0 0 0 0 8 1023 1022 1021 1020 1019 1018 1017 1016   # gain=0 samples=16047 profile_misses=84
+6451dd 0 0 0 0 0 0 0 0 8 989 869 896 1008 866 947 985 197   # gain=0 samples=465 profile_misses=75
+47a8ae 0 0 0 0 0 0 0 0 8 374 78 557 338 134 58 211 341   # gain=0 samples=579 profile_misses=72
+452371 0 0 0 0 0 0 0 0 8 339 99 71 164 154 172 114 101   # gain=0 samples=335 profile_misses=64
+4518a0 0 0 0 0 0 0 0 0 8 139 23 47 35 16 18 215 38   # gain=0 samples=441 profile_misses=60
+45100e 0 0 0 0 0 0 0 0 8 223 243 657 501 905 908 144 364   # gain=0 samples=229 profile_misses=57
+58a162 0 0 0 0 0 0 0 0 8 747 216 217 306 257 925 776 244   # gain=0 samples=162 profile_misses=56
+451805 0 0 0 0 0 0 0 0 8 63 88 109 104 32 101 96 124   # gain=0 samples=592 profile_misses=56
+47c934 0 0 0 0 0 0 0 0 8 119 581 70 18 275 808 193 356   # gain=0 samples=185 profile_misses=54
+5ed0b7 0 0 0 0 0 0 0 0 8 46 29 31 28 35 39 62 30   # gain=0 samples=2894 profile_misses=53
+47b7cd 0 0 0 0 0 0 0 0 8 18 24 74 460 266 28 70 16   # gain=0 samples=623 profile_misses=53

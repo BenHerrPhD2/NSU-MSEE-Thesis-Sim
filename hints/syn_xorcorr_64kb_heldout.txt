@@ -1,0 +1,8 @@
+# mkhints budget=64KB top=64 profile_misses=1358067 selected_pc_misses=1358067 files=traces/synthetic/prof_syn_xorcorr.bpt 
+# pc mode k p0 p1 p2 p3 table mask nsparse sparse...  (validation_gain samples)
+400100 1 2 402 662 0 0 11 15 8 402 178 346 206 654 66 542 906   # gain=91 samples=16066 profile_misses=778535
+400140 0 0 0 0 0 0 0 0 8 671 276 669 1023 974 236 438 596   # gain=0 samples=16066 profile_misses=233768
+400200 1 2 409 175 0 0 6 15 8 409 639 200 318 474 944 259 109   # gain=105 samples=16234 profile_misses=97622
+400280 0 0 0 0 0 0 0 0 8 469 1004 320 395 569 71 813 934   # gain=0 samples=16234 profile_misses=97423
+400240 1 1 519 0 0 0 1 3 8 519 425 811 1013 646 964 759 814   # gain=3777 samples=16234 profile_misses=97313
+400180 0 0 0 0 0 0 0 0 8 1023 1022 1021 1020 1019 1018 1017 1016   # gain=0 samples=16066 profile_misses=53406

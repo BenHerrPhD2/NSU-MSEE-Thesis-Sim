@@ -1,0 +1,24 @@
+# mkhints budget=32KB top=64 profile_misses=241678 selected_pc_misses=241338 files=traces/champsim/401.bzip2-38B.bpt 
+# pc mode k p0 p1 p2 p3 table mask nsparse sparse...  (validation_gain samples)
+4067d1 0 0 0 0 0 0 0 0 8 16 20 24 28 32 36 40 44   # gain=0 samples=16551 profile_misses=88860
+40685e 0 0 0 0 0 0 0 0 8 17 258 18 270 186 16 28 262   # gain=0 samples=16168 profile_misses=84005
+406845 0 0 0 0 0 0 0 0 8 25 54 30 50 19 22 28 41   # gain=0 samples=16478 profile_misses=27924
+4074fe 0 0 0 0 0 0 0 0 8 24 25 50 51 76 77 206 154   # gain=0 samples=17757 profile_misses=15581
+40680c 0 0 0 0 0 0 0 0 8 19 26 25 20 27 21 18 51   # gain=0 samples=19638 profile_misses=8540
+40bad3 0 0 0 0 0 0 0 0 8 18 27 25 30 16 47 60 34   # gain=0 samples=10158 profile_misses=4533
+40ba0b 0 0 0 0 0 0 0 0 8 18 25 21 249 558 67 253 16   # gain=0 samples=10113 profile_misses=4325
+40b916 0 0 0 0 0 0 0 0 8 650 16 312 285 318 325 612 559   # gain=0 samples=5596 profile_misses=1340
+40ba9e 0 0 0 0 0 0 0 0 8 20 16 18 46 17 22 36 32   # gain=0 samples=9997 profile_misses=1107
+40b9d6 0 0 0 0 0 0 0 0 8 23 20 25 24 27 16 29 21   # gain=0 samples=9353 profile_misses=1008
+40bbfb 0 0 0 0 0 0 0 0 8 33 31 269 20 29 159 47 285   # gain=0 samples=24152 profile_misses=958
+40bb58 0 0 0 0 0 0 0 0 8 54 61 55 100 77 238 67 284   # gain=0 samples=2040 profile_misses=632
+406826 0 0 0 0 0 0 0 0 8 16 17 23 24 25 27 21 33   # gain=0 samples=17395 profile_misses=537
+406802 2 4 292 336 138 9 60544 64664 8 16 17 21 20 19 24 28 18   # gain=50 samples=26365 profile_misses=501
+40b9c1 0 0 0 0 0 0 0 0 8 19 26 28 23 22 24 27 17   # gain=0 samples=4845 profile_misses=476
+40ba17 0 0 0 0 0 0 0 0 8 22 24 19 23 26 17 27 20   # gain=0 samples=5356 profile_misses=322
+40bb8d 0 0 0 0 0 0 0 0 8 89 111 93 85 140 768 699 790   # gain=0 samples=1034 profile_misses=200
+40ba89 0 0 0 0 0 0 0 0 8 19 21 58 62 303 425 34 1008   # gain=0 samples=5022 profile_misses=150
+40b9db 0 0 0 0 0 0 0 0 8 17 21 29 704 194 81 989 98   # gain=0 samples=10201 profile_misses=96
+40b8df 0 0 0 0 0 0 0 0 8 21 22 300 468 33 538 23 461   # gain=0 samples=2052 profile_misses=87
+40bade 0 0 0 0 0 0 0 0 8 17 16 45 33 41 18 32 960   # gain=0 samples=5204 profile_misses=84
+40baa2 0 0 0 0 0 0 0 0 8 21 17 25 409 533 951 503 424   # gain=0 samples=10226 profile_misses=72

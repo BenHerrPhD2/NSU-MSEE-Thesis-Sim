@@ -1,0 +1,7 @@
+# mkhints budget=64KB top=64 profile_misses=37046 selected_pc_misses=37021 files=traces/champsim/429.mcf-22B.bpt 
+# pc mode k p0 p1 p2 p3 table mask nsparse sparse...  (validation_gain samples)
+401685 0 0 0 0 0 0 0 0 8 17 20 29 32 35 26 23 38   # gain=0 samples=17354 profile_misses=17600
+401280 0 0 0 0 0 0 0 0 8 70 60 57 54 63 51 65 62   # gain=0 samples=16015 profile_misses=11873
+40169e 0 0 0 0 0 0 0 0 8 61 55 46 58 43 64 49 65   # gain=0 samples=21857 profile_misses=5221
+401678 0 0 0 0 0 0 0 0 8 19 49 25 55 31 37 77 27   # gain=0 samples=18689 profile_misses=2259
+4012d5 0 0 0 0 0 0 0 0 8 71 70 67 64 61 75 58 72   # gain=0 samples=16094 profile_misses=68

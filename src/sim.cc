@@ -1,7 +1,7 @@
 // Trace-driven functional simulator for the Plan 1 prototype.
 // Usage:
 //   bpsim --config base|plan1|plan1_ungated|plan1_norel|plan1_stock|biasfree|biasfree_plan1|hint|plan1_offline
-//         --budget-kb 32 [--bf key=value ...] [--hints file] [--max-hist N]
+//         --budget-kb 32 [--bf key=value ...] [--hints file] [--max-hist N] [--dump-miss file]
 //         [--window 100000] [--set key=value ...] [--warmup N] seg1.bpt[:maxInst] [seg2.bpt[:maxInst] ...]
 // Multiple segments are simulated back-to-back WITHOUT resetting predictor state (phase-change runs).
 // Prints one JSON object with storage accounting, per-segment and total statistics, and windowed misses.
@@ -53,6 +53,7 @@ int main(int argc, char **argv) {
     BiasFilterConfig bfc;
     std::string hintsPath;
     int maxHistOverride = 0;
+    std::string dumpPath;  // one byte per conditional branch: bit0 baseline miss, bits1-2 TAGE conf, bit3 final miss
     std::vector<std::pair<std::string, uint64_t>> segs;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -64,6 +65,7 @@ int main(int argc, char **argv) {
         else if (a == "--bf") setBf(bfc, argv[++i]);
         else if (a == "--hints") hintsPath = argv[++i];
         else if (a == "--max-hist") maxHistOverride = atoi(argv[++i]);
+        else if (a == "--dump-miss") dumpPath = argv[++i];
         else {
             auto c = a.rfind(':');
             if (c != std::string::npos && c > 0 && a.find(".bpt", c) == std::string::npos)
@@ -107,6 +109,7 @@ int main(int argc, char **argv) {
     HardBranchCorrector *hb = pred->corrector();
     const HintMap *hm = pred->hints();
     std::vector<SegStats> stats;
+    FILE *dump = dumpPath.empty() ? nullptr : fopen(dumpPath.c_str(), "wb");
     std::vector<uint32_t> winMiss;  // misses per window of `window` instructions (global timeline)
     uint64_t gInst = 0, nextWin = window; uint32_t curWin = 0;
 
@@ -125,6 +128,7 @@ int main(int argc, char **argv) {
                 s.cond++;
                 if (p != t) { s.miss++; curWin++; if (s.inst > warmup) s.measMiss++; }
                 if (bi.basePred != t) s.baseMiss++;
+                if (dump) fputc((bi.basePred != t) | (bi.tageConf << 1) | ((p != t) << 3), dump);
                 if (bi.override_) { s.ovr++; if (bi.hbPred == t) s.goodOvr++; else s.badOvr++; }
                 if (hm && (bi.hintCovered || hm->count(r.pc))) { s.covCond++; s.covBaseMiss += bi.basePred != t; s.covMiss += p != t; }
                 pred->update(r.pc, t, bi);
@@ -170,5 +174,6 @@ int main(int argc, char **argv) {
     for (size_t i = 0; i < winMiss.size(); i++) o << (i ? "," : "") << winMiss[i];
     o << "]}";
     printf("%s\n", o.str().c_str());
+    if (dump) fclose(dump);
     return 0;
 }

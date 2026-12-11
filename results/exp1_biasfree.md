@@ -13,6 +13,8 @@ Tuning: top 5 rows of `exp1_tuning.csv` (positive = fewer mispredictions than th
 | `entries=4096 tagBits=0 filterUncond=0 splitTable=8 resetPeriod=1048576` | 640 | -0.303% |
 | control: `base max-hist=1280` (no filter) | 1280 | -1.092% |
 
+Note: the selected max history is 1x default, so the "Base, long hist" column is the same configuration as the baseline. The tuning control row above (baseline with 2x history, 1280) is the long-history control: it was 1.09% worse.
+
 Evaluation (suite mean MPKI; % = mean of per-trace % reduction vs equal-budget baseline, positive is better):
 
 | Budget | Suite | Baseline | Base, long hist | Bias-free | Plan 1 | Bias-free + Plan 1 | Bias-free wins/losses (>0.5%) |

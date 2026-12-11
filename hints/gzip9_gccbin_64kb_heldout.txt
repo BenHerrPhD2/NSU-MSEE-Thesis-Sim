@@ -1,0 +1,26 @@
+# mkhints budget=64KB top=64 profile_misses=266560 selected_pc_misses=266360 files=traces/qemu_v2/tune_gzip_text.bpt 
+# pc mode k p0 p1 p2 p3 table mask nsparse sparse...  (validation_gain samples)
+4000004330 0 0 0 0 0 0 0 0 8 18 16 19 20 28 22 23 27   # gain=0 samples=16051 profile_misses=115977
+4000004337 0 0 0 0 0 0 0 0 8 17 20 23 26 29 16 32 18   # gain=0 samples=16017 profile_misses=38167
+400000431e 0 0 0 0 0 0 0 0 8 762 765 692 759 656 771 160 486   # gain=0 samples=16147 profile_misses=16618
+40000043d1 0 0 0 0 0 0 0 0 8 17 39 25 28 45 31 41 87   # gain=0 samples=17749 profile_misses=12606
+4000004bc2 0 0 0 0 0 0 0 0 8 26 25 121 595 571 32 413 971   # gain=0 samples=16603 profile_misses=9826
+4000004361 0 0 0 0 0 0 0 0 8 28 31 18 19 34 27 22 57   # gain=0 samples=19397 profile_misses=9728
+400000437f 2 1 0 0 0 0 0 1 8 16 24 35 20 21 27 23 32   # gain=25 samples=19973 profile_misses=8284
+4000004370 0 0 0 0 0 0 0 0 8 22 19 31 25 26 29 23 34   # gain=0 samples=16044 profile_misses=7973
+400000438e 0 0 0 0 0 0 0 0 8 16 17 28 25 21 24 34 37   # gain=0 samples=31744 profile_misses=7482
+400000439d 0 0 0 0 0 0 0 0 8 18 17 25 32 26 22 41 20   # gain=0 samples=24413 profile_misses=5613
+40000043f0 0 0 0 0 0 0 0 0 8 27 24 30 28 25 33 36 21   # gain=0 samples=19954 profile_misses=5028
+4000004315 0 0 0 0 0 0 0 0 8 35 401 71 113 629 991 799 389   # gain=0 samples=16013 profile_misses=4613
+40000043ac 0 0 0 0 0 0 0 0 8 16 19 18 27 33 30 36 21   # gain=0 samples=18904 profile_misses=4384
+4000004433 0 0 0 0 0 0 0 0 8 16 96 19 22 108 25 17 31   # gain=0 samples=24080 profile_misses=3932
+40000043c1 0 0 0 0 0 0 0 0 8 17 19 28 20 31 16 34 43   # gain=0 samples=14622 profile_misses=3535
+4000004895 0 0 0 0 0 0 0 0 8 16 19 22 31 35 38 32 37   # gain=0 samples=30435 profile_misses=3345
+40000042e9 0 0 0 0 0 0 0 0 8 21 18 16 19 22 27 31 24   # gain=0 samples=24081 profile_misses=2103
+400000489d 0 0 0 0 0 0 0 0 8 17 23 18 20 33 24 27 30   # gain=0 samples=26287 profile_misses=1866
+40000048c2 0 0 0 0 0 0 0 0 8 17 20 23 16 32 100 38 29   # gain=0 samples=30434 profile_misses=1595
+40000048d0 0 0 0 0 0 0 0 0 8 17 23 19 32 26 24 18 29   # gain=0 samples=18558 profile_misses=1244
+4000004426 0 0 0 0 0 0 0 0 8 21 20 18 34 50 29 23 36   # gain=0 samples=18098 profile_misses=977
+400000ad27 0 0 0 0 0 0 0 0 8 392 828 821 825 826 409 395 109   # gain=0 samples=11876 profile_misses=917
+40000048aa 0 0 0 0 0 0 0 0 8 18 16 34 21 33 37 24 40   # gain=0 samples=24439 profile_misses=364
+4000004f70 0 0 0 0 0 0 0 0 8 18 21 23 26 16 19 24 32   # gain=0 samples=24080 profile_misses=183
