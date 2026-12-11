@@ -70,7 +70,7 @@ Plan1BP::updateHistories(ThreadID tid, Addr pc, bool uncond, bool taken,
         bp_history = h;
     }
     History *h = static_cast<History *>(bp_history);
-    pred->updateHistory(pc, uncond ? bp::BR_JUMP : bp::BR_COND, taken, target);
+    pred->updateHistory(pc, uncond ? ::BR_JUMP : ::BR_COND, taken, target);
     h->histPushed = true;
 }
 
@@ -92,7 +92,7 @@ Plan1BP::update(ThreadID tid, Addr pc, bool taken, void *&bp_history,
     if (squashed) {
         // mispredicted branch: rewind history to just before it and insert the real outcome
         hist->restore(h->ckpt);
-        pred->updateHistory(pc, h->cond ? bp::BR_COND : bp::BR_JUMP, taken, target);
+        pred->updateHistory(pc, h->cond ? ::BR_COND : ::BR_JUMP, taken, target);
         return;
     }
     if (h->cond) {
