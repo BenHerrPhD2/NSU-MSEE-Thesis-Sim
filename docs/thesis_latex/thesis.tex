@@ -1,0 +1,137 @@
+% Master's thesis: Branch Prediction for Embedded Processors
+% Build:  latexmk -pdf thesis.tex     (or: pdflatex, bibtex, pdflatex, pdflatex)
+% References: IEEE style via IEEEtran.bst (bundled), numbered in order of first citation.
+\documentclass[12pt,letterpaper,oneside]{report}
+
+% ---------- encoding & fonts ----------
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{textcomp}
+\usepackage[english]{babel}
+\usepackage{microtype}
+
+% ---------- page layout ----------
+\usepackage[left=1.5in,right=1in,top=1in,bottom=1in]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\setlength{\parskip}{0.4\baselineskip}
+\setlength{\parindent}{0pt}
+
+% ---------- figures, tables, lists ----------
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{xltabular}
+\usepackage[labelfont=bf,font=small,skip=6pt]{caption}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt,parsep=0pt}
+\usepackage[most]{tcolorbox}
+\usepackage{xcolor}
+
+% ---------- headings & ToC ----------
+\usepackage{titlesec}
+\titleformat{\chapter}[display]{\normalfont\Large\bfseries}{\chaptertitlename\ \thechapter}{10pt}{\LARGE}
+\titlespacing*{\chapter}{0pt}{0pt}{24pt}
+\usepackage[nottoc]{tocbibind}
+\setcounter{tocdepth}{1}
+
+% ---------- citations & links ----------
+\usepackage{cite}
+\renewcommand{\citepunct}{], [}   % IEEE: [1], [2]
+\renewcommand{\citedash}{]--[}    % IEEE: [14]--[16]
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\addto\captionsenglish{\renewcommand{\bibname}{References}}
+\usepackage{etoolbox}
+
+% ---------- helper macros used by the chapter files ----------
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\evlabel}[1]{{\normalfont\scshape [#1]}}
+\newcommand{\tablenote}[1]{\vspace{-0.6\baselineskip}{\footnotesize #1\par}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{R}{>{\raggedleft\arraybackslash}X}
+\newtcolorbox{notebox}{enhanced,breakable,colback=black!3,colframe=black!35,
+  boxrule=0.5pt,arc=1pt,left=6pt,right=6pt,top=4pt,bottom=4pt,fontupper=\small}
+\setlength{\LTpre}{8pt}
+\setlength{\LTpost}{8pt}
+
+% ---------- title-page fields (fill in) ----------
+\newcommand{\thesistitle}{Branch Prediction for Embedded Processors: Storage Efficiency, State Loss, and Overlooked Factors}
+\newcommand{\thesissubtitle}{A simulation study on Embench-IoT and CoreMark for RISC-V}
+\newcommand{\thesisauthor}{Ben Herr}
+\newcommand{\university}{[University]}
+\newcommand{\department}{[Department]}
+\newcommand{\degreename}{[Degree Name]}
+\newcommand{\advisor}{[Advisor]}
+\newcommand{\thesisdate}{[Date]}
+
+\hypersetup{pdftitle={\thesistitle},pdfauthor={\thesisauthor}}
+
+\begin{document}
+
+% ================= TITLE PAGE =================
+\begin{titlepage}
+\centering
+{\large\scshape \university\par}
+\vspace{0.3em}
+{\scshape \department\par}
+\vspace{1.2em}
+\rule{\linewidth}{0.6pt}\par
+\vspace{2.5em}
+{\LARGE\bfseries \thesistitle\par}
+\vspace{1.2em}
+{\large\itshape \thesissubtitle\par}
+\vspace{3em}
+{\large by\par}
+\vspace{0.8em}
+{\Large \thesisauthor\par}
+\vfill
+{A thesis submitted in partial fulfilment of the requirements for the degree of\par}
+\vspace{0.4em}
+{\large \degreename\par}
+\vspace{2.5em}
+{Advisor: \advisor\par}
+\vspace{0.3em}
+{Date: \thesisdate\par}
+\end{titlepage}
+
+% ================= FRONT MATTER =================
+\pagenumbering{roman}
+\setcounter{page}{2}
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+\input{frontmatter/abstract}
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+% ================= MAIN MATTER =================
+\cleardoublepage
+\pagenumbering{arabic}
+\input{chapters/ch1}
+\input{chapters/ch2}
+\input{chapters/ch3}
+\input{chapters/ch4}
+\input{chapters/ch5}
+\input{chapters/ch6}
+\input{chapters/ch7}
+
+% ================= REFERENCES (IEEE) =================
+% Note shown under the heading, carried over from the PDF edition.
+\newcommand{\bibnote}{\noindent{\small References follow IEEE style and are numbered in order of first
+citation. Only the bibliographic details available in the study's source notes are given; missing fields
+(for example, full author lists, volumes and page ranges) are omitted rather than reconstructed.\par}\medskip}
+\apptocmd{\bibsection}{\bibnote}{}{\PackageWarning{thesis}{bibnote patch failed}}
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+% ================= APPENDICES =================
+\appendix
+\input{chapters/appA}
+\input{chapters/appB}
+\input{chapters/appC}
+
+\end{document}

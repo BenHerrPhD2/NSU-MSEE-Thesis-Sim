@@ -1,0 +1,96 @@
+\chapter{Conclusion and Future Work}\label{ch7}
+
+\section{Conclusions}\label{s7-1}
+
+This thesis re-examined conditional-branch direction prediction for embedded processors using a functional, trace-driven simulator (embsim) on 20 RV64 Embench-IoT and CoreMark user-mode traces, with every bit of predictor state charged inside storage budgets from 64 B to 8 KB. All results are simulation-only geomean MPKI; no RTL, timing or silicon measurements were made.
+
+The main findings are as follows.
+
+\begin{itemize}
+  \item \textbf{Basic structure matters more than correlation tricks.}
+At embedded budgets the gains come from having any dynamic state, from a small loop predictor, and from storage efficiency. A 1 KB TAGE-lite with a 4-entry loop predictor reaches 1.26 MPKI against 20.68 for static BTFN (Table~\ref{t4-1}), and gains flatten above 4 KB.
+  \item \textbf{The loop predictor is the cheapest large gain}
+, cutting geomean MPKI by 30.0--43.3\% on TAGE-lite across budgets (Table~\ref{t4-2}). A profile-hinted loop predictor is worse than the plain hardware one.
+  \item \textbf{Static bias hints act as storage that takes no area}
+at the smallest budgets (64 B with hints and loop: 3.13 MPKI), but their benefit fades at 1 KB and above, and the same-input profiles used for most benchmarks make the full-suite hint results an upper bound (Section~\ref{s4-4} gives the honest seeded-subset estimate).
+  \item \textbf{The scaled-down Plan 1 corrector does not pay for itself}
+, which repeats the negative result of the earlier server-class study (Appendix~\ref{appA}).
+  \item \textbf{State loss is a first-order effect}
+that predictor papers rarely model (E6). Retaining only the loop predictor recovers 37--70\% of the loss (E7). With two tasks sharing one predictor, retained loop entries stay useful only when they are saved per task (E8). Recovering more than the loop predictor's share needs whole tables kept, thousands of bits at 1 KB, so retention is a power trade rather than a free win (E7b).
+  \item \textbf{A residue of data-dependent mispredictions}
+(aha-mont64, huffbench, qrduino, sglib-combined, xgboost, CoreMark) resists every predictor and add-on tested.
+\end{itemize}
+
+The recommendation by core class (Table~\ref{t4-7}) therefore follows the pipeline depth: profile-hinted static prediction, optionally with a 64 B predictor and loop predictor, for 2--3-stage MCUs; a 256 B TAGE-lite + loop for 4--5-stage in-order cores; and a 1 KB TAGE-lite + loop for 8--9-stage dual-issue cores and CVA6. The capabilities set out in Section~\ref{s6-2} add state retention, analyzability and energy to the accuracy axis.
+
+\section{Status of the research plan}\label{s7-2}
+
+Table~\ref{t7-1} restates the research plan from the main study and Table~\ref{t7-2} the follow-up experiments proposed in the gaps analysis, with their status at the time of writing.
+
+\begingroup\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{xltabular}{\linewidth}{@{}>{\hsize=0.166\hsize}L>{\hsize=1.294\hsize}L>{\hsize=1.294\hsize}L>{\hsize=1.247\hsize}L@{}}
+\caption{Revised research plan from the main embedded study.}\label{t7-1}\\
+\toprule
+\textbf{ID} & \textbf{Experiment} & \textbf{Question} & \textbf{Status} \\
+\midrule
+\endfirsthead
+\multicolumn{4}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{ID} & \textbf{Experiment} & \textbf{Question} & \textbf{Status} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+E1 & \textbf{Timed RTL-level evaluation of TAGE-lite + loop at 256 B / 1 KB} in an open core (CVA6's BHT slot or VeeR EH1's predictor) & Does the MPKI gain survive single-cycle lookup, and what are the area and energy? & Not started; needs RTL and synthesis \\
+E2 & \textbf{Hardware loops vs loop predictor}: compare CORE-V hardware loops (compiler-emitted) with the 4-entry loop predictor on the same benchmarks & Is ISA-level loop support a cheaper substitute? & Not started; needs a toolchain with hardware-loop support \\
+E3 & \textbf{Hint bits with honest profiles}: a richer seeded-input set for all 20 benchmarks, plus cross-benchmark training & How much of the 64 B hint gain survives realistic profile mismatch? & Partially done (5 benchmarks, Section~\ref{s4-4}) \\
+E4 & \textbf{Data-dependent residue} (aha-mont64, huffbench, qrduino, sglib, xgboost, CoreMark) & Can if-conversion or predication in the compiler remove these misses more cheaply than prediction? & Not started \\
+E5 & \textbf{WCET-aware predictors}: analyzable static + loop predictors versus TAGE-lite & What is the average-case cost of keeping prediction analyzable? & Not started \\
+--- & Plan 1 sparse corrector & --- & Dropped: no gain in either the server or embedded setting \\
+\end{xltabular}
+\endgroup
+
+\begingroup\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{xltabular}{\linewidth}{@{}>{\hsize=0.215\hsize}L>{\hsize=1.420\hsize}L>{\hsize=1.420\hsize}L>{\hsize=0.945\hsize}L@{}}
+\caption{Follow-up experiments E6--E9 and their status.}\label{t7-2}\\
+\toprule
+\textbf{ID} & \textbf{Experiment} & \textbf{Status} & \textbf{Effort} \\
+\midrule
+\endfirsthead
+\multicolumn{4}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{ID} & \textbf{Experiment} & \textbf{Status} & \textbf{Effort} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+E6 & State-loss sweep (flush) & \textbf{Done}: Section~\ref{s5-2} & --- \\
+E7 & Partial retention: keep only loop predictor across flush & \textbf{Done}: Section~\ref{s5-3} (2.69 MPKI at 1 KB/10K; 37--70\% loss recovered) & --- \\
+E7b & Retain history, a seed bimodal, the base bimodal or the tagged tables too & \textbf{Done}: Section~\ref{s5-5} (history worthless; seed bimodal negative; base bimodal 62\%, tagged tables 89\% at 1 KB) & --- \\
+E8 & Two tasks sharing one predictor (RTOS/ISR interleave) & \textbf{Done}: Section~\ref{s5-4} (per-task loop save is best policy; a shared retained loop keeps only 27\% of E7's gain) & --- \\
+E8b & More than two tasks, real ISR handler code, cost of the switch & Not run & \textasciitilde{}1 day \\
+E9 & Zicond if-conversion on the six residue benchmarks & Not run & 1--2 days (compiler flags, retrace) \\
+--- & WCET bound of hinted+loop design with an IPET tool & Not run & Multi-day \\
+\end{xltabular}
+\endgroup
+
+E8 answered the open question left by E7: retained loop entries stay useful only when they are kept per task. E7b showed that recovering more than the loop predictor's share needs whole tables kept (thousands of bits at 1 KB), so retention is a power trade, not a free win.
+
+\section{Future work}\label{s7-3}
+
+The following experiments were proposed but not run, and none of their outcomes is claimed in this thesis.
+
+\begin{itemize}
+  \item \textbf{E9: Zicond if-conversion.}
+Applying Zicond if-conversion to the six residue benchmarks targets the large residue of data-dependent mispredictions that no retention policy touches. It is the natural next step after E8 and E7b; it was not run (estimated 1--2 days for compiler flags and retracing). It overlaps with E4.
+  \item \textbf{E8b: more realistic multitasking.}
+More than two tasks, real ISR handler code, and the cycle and energy cost of saving and restoring per-task loop state (estimated about 1 day).
+  \item \textbf{WCET bound.}
+A worst-case execution time bound for the hinted + loop design with an IPET tool, to quantify the analyzability argument of Section~\ref{s5-11} (multi-day effort). This is related to E5.
+  \item \textbf{Timed and physical evaluation (E1).}
+An RTL implementation in an open core, so that single-cycle lookup, area and read energy replace the bit counts and assumed models used here. A power model is also needed to judge whether retaining whole tables (E7b) is worth its leakage.
+  \item \textbf{ISA and profile studies (E2, E3).}
+Hardware loops versus the loop predictor, and hint profiles from a richer seeded-input set for all 20 benchmarks (E3 is only partially done, on 5 benchmarks).
+  \item \textbf{Closer-to-deployment workloads.}
+Bare-metal RV32 or Thumb-2 builds with real interrupts and an RTOS, and modelling of the BTB, return stack and indirect jumps, which this study leaves out (Section~\ref{s6-4}).
+\end{itemize}

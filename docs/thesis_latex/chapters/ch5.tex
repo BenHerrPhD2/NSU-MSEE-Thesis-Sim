@@ -1,0 +1,552 @@
+\chapter{Overlooked Factors and Follow-Up Experiments}\label{ch5}
+
+Chapter~\ref{ch4} evaluated predictors the way predictor papers usually do: accuracy against storage, warm tables after a cold start, a single program, code compiled for speed. This chapter examines the factors that such an evaluation leaves out but that are normal for embedded systems. Four follow-up experiments (E6, E7, E8, E7b) measure state loss, partial retention, sharing between RTOS tasks, and which parts of the predictor are worth retaining. The remaining sections revisit hints, \code{-Os}, loops, energy, and the data-dependent residue as factors in their own right, and summarise three factors that rest on literature or hypothesis rather than measurement. Evidence labels follow Section~\ref{s3-8}.
+
+\section{Overview of the factors}\label{s5-1}
+
+\begingroup\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{xltabular}{\linewidth}{@{}>{\hsize=1.096\hsize}L>{\hsize=0.823\hsize}L>{\hsize=0.867\hsize}L>{\hsize=1.214\hsize}L@{}}
+\caption{How the overlooked factors line up against the evidence.}\label{t5-1}\\
+\toprule
+\textbf{Factor} & \textbf{Evidence} & \textbf{Key number} & \textbf{Covered in literature?} \\
+\midrule
+\endfirsthead
+\multicolumn{4}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Factor} & \textbf{Evidence} & \textbf{Key number} & \textbf{Covered in literature?} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+State loss (sleep, ISR, RTOS switch) & Measured (E6) & TAGE+loop 1 KB: +394\% at 10K & Partly: desktop-era studies \\
+Hints as state-free storage & Measured & \textminus{}29\% to \textminus{}34\% at 64 B & Yes, in isolation \\
+\code{-Os} code layout & Measured & BTFN +49\% vs -O2 & Rarely in predictor work \\
+Loop-dominated control flow & Measured & Loop predictor: \textminus{}30\% to \textminus{}43\% & Yes (loop predictors) \\
+Bits read per prediction (energy) & Measured & 38 vs 2 bits at 1 KB & Energy work exists; seldom reported with MPKI \\
+Data-dependent residue & Measured & 12--28 MPKI on 6 of 20 & Not in an embedded setting \\
+WCET analyzability & Literature & --- & Yes (separate research line) \\
+Flash wait states, taken-branch bubbles & Literature + assumed model & BTFN loses 6--26\% of cycles & Mostly in vendor documentation \\
+Penalty that changes with DVFS & Hypothesis & --- & Not found \\
+\end{xltabular}
+\endgroup
+
+The pattern is consistent: each factor has been studied on its own, but not together and not on MCU-class workloads.
+
+\section[State loss (E6)]{State loss (E6) \evlabel{Measured}}\label{s5-2}
+
+Embedded cores lose predictor state routinely: deep sleep with the predictor power-gated, interrupt handlers, RTOS task switches, and secure/non-secure world changes. E6 uses the \code{flush=\allowbreak{}N} option (Section~\ref{s3-7}), which clears every dynamic table and the history register every N instructions. Hints stored in the instruction encoding survive. This was the largest effect found in the study.
+
+\begingroup\footnotesize\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{xltabular}{\linewidth}{@{}>{\hsize=1.925\hsize}L>{\hsize=0.680\hsize}L>{\hsize=0.804\hsize}R>{\hsize=0.804\hsize}R>{\hsize=0.922\hsize}R>{\hsize=0.864\hsize}R@{}}
+\caption{E6: geomean conditional MPKI under periodic state loss (20 benchmarks, \code{-O2}). Bold marks notable values discussed in the text.}\label{t5-2}\\
+\toprule
+\textbf{Config} & \textbf{Budget} & \textbf{No flush} & \textbf{Every 1M} & \textbf{Every 100K} & \textbf{Every 10K} \\
+\midrule
+\endfirsthead
+\multicolumn{6}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Config} & \textbf{Budget} & \textbf{No flush} & \textbf{Every 1M} & \textbf{Every 100K} & \textbf{Every 10K} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+BTFN (stateless) & 0 & 20.68 & 20.68 & 20.68 & 20.68 \\
+bimodal & 64 B & 9.37 & 9.66 & 9.75 & 10.65 \\
+bimodal + bias hints & 64 B & 7.17 & 7.37 & 7.34 & \textbf{7.54} \\
+TAGE-lite & 64 B & 6.51 & 6.49 & 7.05 & 8.93 \\
+TAGE-lite + bias + hinted loop & 64 B & 3.13 & 3.20 & 3.66 & 5.10 \\
+gshare & 1 KB & 5.16 & 5.33 & 6.12 & 9.37 \\
+TAGE-lite & 1 KB & 2.20 & 2.43 & 3.45 & 6.60 \\
+TAGE-lite + loop & 1 KB & \textbf{1.26} & 1.62 & 2.79 & 6.22 \\
+TAGE-lite + bias + hinted loop & 1 KB & 1.37 & 1.50 & 2.15 & \textbf{4.19} \\
+\end{xltabular}
+\endgroup
+
+What this shows:
+
+\begin{itemize}
+  \item \textbf{Loss scales with how much the predictor relies on history.}
+Bimodal + hints loses 5\%; TAGE+loop loses 394\%. nsichneu is the extreme case: 0.11 MPKI warm, 45.0 MPKI flushed every 10K. Its accuracy comes entirely from learned history. (Section~\ref{s5-5} refines this: what matters is the learned table contents, not the history register.)
+  \item \textbf{Hints are the only state that survives.}
+Without a flush, hints are worth about nothing at 1 KB (+9\%, 1.26 $\rightarrow$ 1.37). With a flush every 10K they are the difference between 6.22 and 4.19 MPKI (\textminus{}33\%).
+  \item \textbf{The best design depends on how often state is lost.}
+The hinted 64-byte predictor (5.10) beats the 1 KB TAGE+loop (6.22) once state is lost every 10K instructions. A storage-only comparison cannot show that.
+\end{itemize}
+
+\textbf{Relation to prior work.} As noted in Section~\ref{s2-4}, context-switch studies exist \cite{vuciniarski2003ctxsw,csaf2018,opts2002}, but they used OS time slices of 75K to 1M instructions and desktop predictors. No study of power-gated sleep without retention, or of hints as a defence against state loss, for MCU-class predictors was found. This is ``rarely evaluated'', not ``never''.
+
+\begin{notebox}
+\textbf{Caveats (E6).}
+
+\begin{itemize}
+  \item A full reset is a crude model. A real ISR partly overwrites the predictor rather than wiping it, which can be milder or worse.
+  \item The bias hints here use a profile from the same input, which is optimistic. In the seeded subset, hints transferred honestly but bias hints alone gave no gain at 1 KB.
+  \item These are user-mode QEMU traces of Linux binaries. Real interrupt rates were not modelled.
+\end{itemize}
+\end{notebox}
+
+\section[Partial retention of the loop predictor (E7)]{Partial retention of the loop predictor (E7) \evlabel{Measured}}\label{s5-3}
+
+E7 uses the same setup as E6, with one change: the \code{retain=\allowbreak{}loop} option keeps the 156-bit loop predictor through each reset, while the TAGE/bimodal tables and global history are still wiped. That is the predictor equivalent of retention flops or a small always-on SRAM. The loop bits count against the budget as before, so totals are unchanged (8,176 bits at 1 KB). The loop predictor is about 2\% of a 1 KB budget.
+
+\begingroup\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{xltabular}{\linewidth}{@{}lLrrrr@{}}
+\caption{E7: geomean conditional MPKI with the loop predictor retained across flushes (all 20 benchmarks). Bias hints come from the same-input profile and are optimistic.}\label{t5-3}\\
+\toprule
+\textbf{Budget} & \textbf{Config} & \textbf{No flush} & \textbf{1M} & \textbf{100K} & \textbf{10K} \\
+\midrule
+\endfirsthead
+\multicolumn{6}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Budget} & \textbf{Config} & \textbf{No flush} & \textbf{1M} & \textbf{100K} & \textbf{10K} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+64 B & TAGE+loop & 4.56 & 4.80 & 5.73 & 8.04 \\
+64 B & TAGE+loop, loop retained & 4.56 & 4.70 & 5.27 & 6.43 \\
+64 B & TAGE+bias+loop, loop retained & 2.81 & 2.82 & 3.07 & \textbf{3.55} \\
+256 B & TAGE+loop & 2.75 & 3.16 & 4.14 & 7.05 \\
+256 B & TAGE+loop, loop retained & 2.75 & 3.06 & 3.64 & 5.22 \\
+256 B & TAGE+bias+loop, loop retained & 2.21 & 2.38 & 2.73 & \textbf{3.36} \\
+1 KB & TAGE+loop & 1.26 & 1.62 & 2.79 & 6.22 \\
+1 KB & TAGE+loop, loop retained & 1.26 & 1.54 & 2.34 & 4.39 \\
+1 KB & TAGE+bias+loop (not retained) & 1.26 & 1.44 & 2.18 & 4.34 \\
+1 KB & TAGE+bias+loop, loop retained & 1.26 & 1.36 & 1.75 & \textbf{2.69} \\
+1 KB & TAGE+bias+hinted loop (E6 best) & 1.37 & 1.50 & 2.15 & 4.19 \\
+\end{xltabular}
+\endgroup
+
+\begingroup\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{@{}llrrr@{}}
+\caption{E7: seeded subset (coremark, crc32, matmult-int, tarfind, wikisort), where the profile transfers honestly. Geomean MPKI.}\label{t5-4}\\
+\toprule
+\textbf{Budget} & \textbf{Config} & \textbf{No flush} & \textbf{10K} & \textbf{10K, loop retained} \\
+\midrule
+\endfirsthead
+\multicolumn{5}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Budget} & \textbf{Config} & \textbf{No flush} & \textbf{10K} & \textbf{10K, loop retained} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+64 B & TAGE+loop & 1.68 & 2.85 & \textbf{1.85} \\
+1 KB & TAGE+loop & 1.08 & 2.46 & \textbf{1.49} \\
+1 KB & TAGE+bias+loop & 1.16 & 2.43 & 1.52 \\
+\end{longtable}
+\endgroup
+
+What this shows:
+
+\begin{itemize}
+  \item \textbf{A small retained structure gives back much of what was lost.}
+At 1 KB, flushed every 10K, retaining the loop predictor recovers 37\% of the loss across all benchmarks ((6.22\textminus{}4.39)/(6.22\textminus{}1.26)) and 70\% on the seeded subset (2.46 $\rightarrow$ 1.49; warm 1.08). With bias hints added, it recovers 54\% across all benchmarks.
+  \item \textbf{Retention and hints complement each other.}
+Hints cover biased forward branches; the retained loop predictor covers loop exits. Neither alone gets close to 2.69, the best flushed result of any configuration (the E6 best was 4.19). The hardware loop predictor, retained, beats hinted trip counts: 2.69 vs 4.19 with flushes, and 1.26 vs 1.37 warm. On the seeded subset, however, bias hints add nothing (1.49 vs 1.52). Their contribution in the full table is probably inflated by the same-input profile.
+  \item \textbf{A retained loop predictor makes small predictors much more robust.}
+At a flush every 10K, the 64 B TAGE + bias + loop with the loop retained (3.55 MPKI) beats every 1 KB configuration without retention: TAGE 6.60, TAGE+loop 6.22, and the hinted design 4.19. That is 16\texttimes{} less storage.
+  \item \textbf{Per benchmark, recovery splits sharply}
+(1 KB TAGE+loop, flush 10K; per-benchmark table in
+
+\code{results/\allowbreak{}retain\_\allowbreak{}summary.\allowbreak{}md}
+). Loop kernels recover almost fully: depthconv 99\%, matmult-int 98\%, crc32 68\%. Table-driven code recovers nothing: nsichneu, ud, md5sum, picojpeg and sglib at 0\%, slre 2\%. Section~\ref{s5-5} (E7b) shows that these programs need the learned base or tagged tables kept; the history register itself does not matter.
+\end{itemize}
+
+\begin{notebox}
+\textbf{Caveats (E7).}
+
+\begin{itemize}
+  \item \textbf{Retention is modelled as perfect.}
+The same program resumes after each reset, so the retained loop entries are always valid. When a different RTOS task runs in between, it overwrites loop entries. E8 (Section~\ref{s5-4}) tested this: a shared retained loop keeps only 27\% of the gain, while a per-task saved loop keeps all of it.
+  \item \textbf{The cost of retention is not modelled.}
+Keeping 156 bits powered draws leakage; the simulator counts bits, not energy.
+  \item \textbf{The hardware-loop-plus-bias configuration is new.}
+It was not in the main sweep, which only paired bias hints with hinted loops.
+\end{itemize}
+\end{notebox}
+
+\section[Two tasks sharing one predictor (E8)]{Two tasks sharing one predictor (E8) \evlabel{Measured}}\label{s5-4}
+
+\textbf{Question.} E7 assumed the retained loop entries stay valid between resets. Do they still help when a different task runs in between, as under an RTOS or with interrupts?
+
+\textbf{Setup.} Task A, the measured benchmark, runs QA instructions; then task B runs QB instructions; this repeats until A finishes. B is a different benchmark whose code sits in a separate address region (PC + 0x40000000). Each A is paired with two different B tasks (partners at offsets +1 and +7 in the benchmark list), giving 40 pairs. The quanta are 10K/10K and 100K/100K for RTOS round-robin, and 10K/1K for ISR-like bursts. Table~\ref{t5-5} defines what happens at each switch.
+
+\begingroup\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{xltabular}{\linewidth}{@{}>{\hsize=0.461\hsize}L>{\hsize=0.853\hsize}L>{\hsize=1.686\hsize}L@{}}
+\caption{E8 context-switch policies.}\label{t5-5}\\
+\toprule
+\textbf{Policy} & \textbf{TAGE tables and history} & \textbf{Loop predictor (156 bits)} \\
+\midrule
+\endfirsthead
+\multicolumn{3}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Policy} & \textbf{TAGE tables and history} & \textbf{Loop predictor (156 bits)} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+shared & shared, never flushed & shared \\
+saveloop & shared & saved/restored per task \\
+flushall & flushed at every switch & flushed \\
+flushsave & flushed at every switch & saved/restored per task \\
+flushkeep & flushed at every switch & retained but shared by both tasks (E7 without per-task save) \\
+\end{xltabular}
+\endgroup
+
+flushall models an isolation barrier; flushsave and flushkeep model sleep or isolation at switches with some retained state. All numbers below are task A geomean conditional MPKI. The bias hints use each task's own profile from the same input, which is optimistic.
+
+\begingroup\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{@{}lrrrrr@{}}
+\caption{E8: all benchmarks, 1 KB TAGE + loop. Solo references: warm 1.26, flushed every 10K 6.22, E7 retained 4.39.}\label{t5-6}\\
+\toprule
+\textbf{Quanta} & \textbf{shared} & \textbf{saveloop} & \textbf{flushall} & \textbf{flushsave} & \textbf{flushkeep} \\
+\midrule
+\endfirsthead
+\multicolumn{6}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Quanta} & \textbf{shared} & \textbf{saveloop} & \textbf{flushall} & \textbf{flushsave} & \textbf{flushkeep} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+RTOS 10K/10K & 1.80 & \textbf{1.52} & 6.22 & 4.40 & 5.73 \\
+RTOS 100K/100K & 1.64 & \textbf{1.39} & 2.78 & 2.34 & 2.79 \\
+ISR-like 10K/1K & 1.55 & \textbf{1.44} & 6.22 & 4.40 & 5.15 \\
+\end{longtable}
+\endgroup
+
+\begingroup\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{@{}lrrrrr@{}}
+\caption{E8: all benchmarks, 64 B TAGE + loop. Solo references: warm 4.56, flushed every 10K 8.04, E7 retained 6.43.}\label{t5-7}\\
+\toprule
+\textbf{Quanta} & \textbf{shared} & \textbf{saveloop} & \textbf{flushall} & \textbf{flushsave} & \textbf{flushkeep} \\
+\midrule
+\endfirsthead
+\multicolumn{6}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Quanta} & \textbf{shared} & \textbf{saveloop} & \textbf{flushall} & \textbf{flushsave} & \textbf{flushkeep} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+RTOS 10K/10K & 7.06 & \textbf{6.01} & 8.00 & 6.41 & 7.55 \\
+RTOS 100K/100K & 5.67 & \textbf{5.16} & 5.70 & 5.24 & 5.73 \\
+ISR-like 10K/1K & 6.15 & \textbf{5.49} & 8.00 & 6.41 & 7.09 \\
+\end{longtable}
+\endgroup
+
+\begingroup\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{@{}lr@{}}
+\caption{E8: seeded subset (honest profile), 1 KB TAGE + loop, RTOS 10K/10K. Warm 1.08, E7 retained 1.49.}\label{t5-8}\\
+\toprule
+\textbf{Policy} & \textbf{MPKI} \\
+\midrule
+\endfirsthead
+\multicolumn{2}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Policy} & \textbf{MPKI} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+shared & 1.49 \\
+saveloop & \textbf{1.14} \\
+flushall & 2.47 \\
+flushsave & 1.51 \\
+flushkeep & 2.10 \\
+\end{longtable}
+\endgroup
+
+\textbf{Loop-predictor coverage of A's conditionals} (1 KB, 10K/10K): shared 14.3\%, saveloop 18.3\%, flushall 13.5\%, flushsave 17.2\%, flushkeep 14.3\%. Accuracy stays at 99.8--99.9\% under every policy. The other task lowers coverage by evicting A's entries from the 4-entry table; it does not cause wrong predictions.
+
+What this shows:
+
+\begin{enumerate}
+  \item \textbf{Kept loop entries stay useful only if they are per task.}
+flushsave reproduces E7: 4.40 vs 4.39, and 1.51 vs 1.49 on the seeded subset. flushkeep, where the retained loop predictor is shared, keeps only 27\% of E7's gain at 10K/10K ((6.22\textminus{}5.73)/(6.22\textminus{}4.39)) and none at 100K/100K (2.79 vs 2.78). The exception is short ISR-like bursts, where it keeps 59\%; B runs only 1K instructions and evicts less. Per benchmark, the loop kernels show this most clearly: depthconv scores 0.05 per-task vs 0.81 shared-retained; matmult-int 0.08 vs 0.47.
+  \item \textbf{Pollution from another task is much milder than a flush.}
+At 1 KB, 10K/10K, shared state costs +43\% over solo warm (1.80 vs 1.26). A flush costs +394\%. If an embedded predictor does not have to be flushed for isolation, sharing it is clearly better.
+  \item \textbf{Saving the loop predictor per task is the best policy in every case tested.}
+saveloop is lowest for all quanta and both budgets. At 1 KB it recovers 52\% of the shared-state loss across all benchmarks ((1.80\textminus{}1.52)/(1.80\textminus{}1.26)) and 85\% on the seeded subset ((1.49\textminus{}1.14)/(1.49\textminus{}1.08)). The context is 156 bits, about 5 32-bit words.
+
+\evlabel{Estimate}
+That is a few cycles per switch, small compared with a typical RTOS register save. Not modelled.
+  \item \textbf{At 64 B, another task's state can be worse than a clean start.}
+Under RTOS quanta, flushing TAGE while saving the loop (flushsave) beats sharing everything: 6.41 vs 7.06 at 10K, and 5.24 vs 5.67 at 100K. On the seeded subset it wins at every quantum (1.84 vs 2.53, 1.69 vs 2.09, 1.84 vs 2.12). So for the smallest predictors, isolation (flush at switch) costs almost nothing once the loop predictor is saved per task. That suits security-partitioned MCUs (TrustZone-M, separate tasks under an MPU).
+  \item \textbf{Bias hints add little once the loop is per task.}
+With saveloop at 1 KB, they move MPKI from 1.52 to 1.44 on all benchmarks and from 1.14 to 1.19 on the seeded subset. The effect is within noise or optimistic.
+\end{enumerate}
+
+\begin{notebox}
+\textbf{Caveats (E8).}
+
+\begin{itemize}
+  \item \textbf{Only two tasks.}
+Real RTOS systems have more tasks plus nested interrupts.
+  \item \textbf{ISR modelled as a long benchmark.}
+The ISR-like B is a 1K-instruction slice of another long-running benchmark, not real handler code, which is usually short and repetitive and might train the predictor better.
+  \item \textbf{Fixed quanta.}
+Switches occur at fixed instruction counts, not at blocking calls.
+  \item \textbf{Arbitrary code placement.}
+The address offset between A and B is arbitrary, and real flash layouts alias differently.
+  \item \textbf{Switch overhead not counted.}
+The cycles to save and restore the loop context are not included.
+\end{itemize}
+\end{notebox}
+
+\section[What else is worth retaining (E7b)]{What else is worth retaining (E7b) \evlabel{Measured}}\label{s5-5}
+
+\textbf{Question.} E7 kept only the 156-bit loop predictor, and table-driven code (nsichneu, ud, md5sum, picojpeg) recovered nothing. Is a few more retained bits enough to fix that?
+
+\textbf{Setup.} Same as E7: TAGE-lite plus a 4-entry loop predictor, all 20 benchmarks, flushed every 10K or 100K instructions except the retained parts. The options split the predictor into its pieces:
+
+\begin{itemize}
+  \item \textbf{hist:}
+the global history register (16 bits at 1 KB);
+  \item \textbf{base bimodal:}
+TAGE's untagged base table;
+  \item \textbf{tagged:}
+TAGE's tagged tables;
+  \item \textbf{seedN:}
+a new, separate N-entry 2-bit bimodal (2N bits, taken from the budget) that is kept powered, updated on every branch, and copied into the base table after each flush.
+\end{itemize}
+
+Recovery is the share of the flush loss won back, (flushed \textminus{} retained)/(flushed \textminus{} warm).
+
+\begingroup\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{@{}lrrrrr@{}}
+\caption{E7b: 1 KB, all 20 benchmarks (warm 1.26; nothing retained 6.22 at 10K, 2.79 at 100K).}\label{t5-9}\\
+\toprule
+\textbf{Retained} & \textbf{Retained bits} & \textbf{Flush 10K} & \textbf{Recovery} & \textbf{Flush 100K} & \textbf{Recovery} \\
+\midrule
+\endfirsthead
+\multicolumn{6}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Retained} & \textbf{Retained bits} & \textbf{Flush 10K} & \textbf{Recovery} & \textbf{Flush 100K} & \textbf{Recovery} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+loop (E7) & 156 & 4.39 & 37\% & 2.34 & 29\% \\
+loop+hist & 188 & 4.37 & 37\% & 2.35 & 29\% \\
+loop+seed16 & 188 & 4.79 & 29\% & 2.41 & 25\% \\
+loop+seed64 & 284 & 5.54 & 14\% & 2.57 & 14\% \\
+loop+seed256 & 668 & 5.21 & 21\% & 2.47 & 21\% \\
+loop+base bimodal & 2164 & 3.17 & 62\% & 1.94 & 55\% \\
+loop+tagged & 6136 & 1.79 & 89\% & 1.50 & 84\% \\
+everything (check) & 8176 & 1.31 & 99\% & 1.29 & 98\% \\
+\end{longtable}
+\endgroup
+
+\begingroup\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{@{}lrr@{}}
+\caption{E7b: seeded subset (honest profile), 1 KB, flush 10K (warm 1.08, nothing retained 2.46).}\label{t5-10}\\
+\toprule
+\textbf{Retained} & \textbf{Flush 10K} & \textbf{Recovery} \\
+\midrule
+\endfirsthead
+\multicolumn{3}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Retained} & \textbf{Flush 10K} & \textbf{Recovery} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+loop & 1.49 & 70\% \\
+loop+hist & 1.50 & --- \\
+loop+seed64 & 2.17 & 21\% \\
+loop+base bimodal & 1.45 & 73\% \\
+loop+tagged & 1.15 & 95\% \\
+\end{longtable}
+\endgroup
+
+\tablenote{``---``: recovery not stated in the source for this row.}
+
+\begingroup\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{@{}lrrr@{}}
+\caption{E7b: 64 B, all 20 benchmarks, flush 10K (warm 4.56, nothing retained 8.04).}\label{t5-11}\\
+\toprule
+\textbf{Retained} & \textbf{Retained bits} & \textbf{Flush 10K} & \textbf{Recovery} \\
+\midrule
+\endfirsthead
+\multicolumn{4}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Retained} & \textbf{Retained bits} & \textbf{Flush 10K} & \textbf{Recovery} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+loop & 156 & 6.43 & 46\% \\
+loop+seed16 & --- & 6.34 & 49\% \\
+loop+base bimodal & 244 & 5.80 & 64\% \\
+loop+tagged & 402 & 5.06 & 86\% \\
+everything & 506 & 4.63 & 98\% \\
+\end{longtable}
+\endgroup
+
+\tablenote{``---``: retained-bit count not stated in the source for this row. seed256 does not fit in 64 B.}
+
+What this shows:
+
+\begin{enumerate}
+  \item \textbf{The history register is not the problem.}
+Keeping it changes nothing anywhere (4.37 vs 4.39). A 16-bit history refills within 16 branches. Earlier sections called these benchmarks ``history-driven''; more precisely, they depend on learned table contents that take many branches to relearn.
+  \item \textbf{The seed bimodal is a negative result.}
+At 1 KB it is worse than loop alone at every size tested (4.79--5.54 vs 4.39).
+
+\evlabel{Hypothesis}
+A likely cause is that a small table is indexed by PC modulo N, so many branches share each counter. Copying those aliased counters into the 1024-entry base table replaces the neutral weakly-taken starting state with confidently wrong biases. crc32 goes from 0.08 to 0.28 and depthconv from 0.05 to 0.35. The seed helps only where many static branches each need just a bias: nsichneu (45.0 $\rightarrow$ 25.5) and slre (15.1 $\rightarrow$ 13.8). At 64 B, seed16 is roughly a tie with loop alone on all benchmarks (6.34 vs 6.43) but worse on the seeded subset (2.15 vs 1.85). It is not recommended.
+  \item \textbf{nsichneu needs its per-branch biases, not history.}
+Keeping the base bimodal takes it from 45.0 to 5.0 MPKI. This fits its structure: a very large number of static branches, each executed rarely, so every flush forces the whole bias set to be relearned.
+  \item \textbf{ud, md5sum, aha-mont64 and picojpeg need the tagged tables.}
+Keeping them brings ud from 18.8 to 3.2 and aha-mont64 from 45.9 to 17.5 (warm 17.6). Keeping the base bimodal barely helps these.
+  \item \textbf{Retention cost rises steeply with recovery at 1 KB.}
+156 bits gets 37\%, 2164 bits 62\%, and 6136 bits 89\%. Past the loop predictor, it is a trade between retention leakage and relearning mispredictions, which needs a power model to settle. At 64 B there is no real trade: the whole predictor is 506 bits, about the size of a few registers, and keeping it all recovers 98\% at a 10K flush interval. For tiny predictors, retaining everything is the practical answer.
+  \item \textbf{Bias hints do not combine with the seed.}
+At 1 KB, flushed every 10K, bias+loop+seed64 scores 2.92 vs 2.69 for bias+loop.
+\end{enumerate}
+
+\begin{notebox}
+\textbf{Caveats (E7b).}
+
+\begin{itemize}
+  \item \textbf{The ``everything'' check is not bit-exact.}
+It reaches 98--99\% rather than 100\% at 1 KB, and 83\% at 64 B with a 100K flush (4.76 vs warm 4.56). The likely cause is that the random-number generator and the usefulness-reset counter restart at each flush. Treat a few percent as the noise floor.
+  \item \textbf{Perfect retention, as in E7.}
+Retention leakage is not modelled.
+  \item \textbf{One program only.}
+Under RTOS sharing (E8), large retained tables would also be polluted by the other task, unless they are saved per task, which costs thousands of bits.
+\end{itemize}
+\end{notebox}
+
+\section[Hints as storage that takes no area]{Hints as storage that takes no area \evlabel{Measured}}\label{s5-6}
+
+Hints mark 31\% of dynamic conditional branches, and only 0.29\% of hinted branches are predicted wrong. Their value depends on the predictor size (Table~\ref{t5-12}).
+
+\begingroup\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{@{}lr@{}}
+\caption{Effect of bias hints by predictor budget.}\label{t5-12}\\
+\toprule
+\textbf{Budget} & \textbf{Effect of bias hints} \\
+\midrule
+\endfirsthead
+\multicolumn{2}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Budget} & \textbf{Effect of bias hints} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+64 B & \textminus{}29\% to \textminus{}34\% \\
+1 KB (TAGE) & \textminus{}1\% \\
+8 KB (TAGE) & +3.5\% (slightly worse) \\
+\end{longtable}
+\endgroup
+
+Hinted loop trip counts were worse than a hardware loop predictor: \textminus{}22\% to \textminus{}35\%, against \textminus{}30\% to \textminus{}43\%.
+
+\textbf{What is missing in practice.} Profile-guided hint bits exist in older ISAs and in the literature, for example adaptive branch bias measurement \cite{hicks2010bias}. RISC-V conditional branches have no hint field; static prediction is only the BTFN convention set by the offset sign \cite{riscvunpriv}. A hint encoding would need a custom extension or a side table. The case for one is strongest for cores below roughly 256 B of predictor, or cores that lose state often (Section~\ref{s5-2}).
+
+\section[Code-size optimisation]{Code-size optimisation \evlabel{Measured}}\label{s5-7}
+
+Firmware is usually built with \code{-Os}. Predictor studies almost always use \code{-O2}/\code{-O3}. Table~\ref{t5-13} repeats the key rows of Table~\ref{t4-5}.
+
+\begingroup\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{@{}lrr@{}}
+\caption{Geomean MPKI at \code{-O2} and \code{-Os} (key rows).}\label{t5-13}\\
+\toprule
+\textbf{Predictor} & \textbf{-O2} & \textbf{-Os} \\
+\midrule
+\endfirsthead
+\multicolumn{3}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Predictor} & \textbf{-O2} & \textbf{-Os} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+BTFN & 20.68 & 30.89 (+49\%) \\
+TAGE-lite, 1 KB & 2.20 & 2.22 \\
+TAGE-lite + loop, 1 KB & 1.26 & 1.78 \\
+\end{longtable}
+\endgroup
+
+\code{-Os} removes the layout tuning that BTFN depends on, such as rotated loops and laid-out fall-through paths, and it erodes the loop predictor's advantage. A core with only static prediction pays most for size optimisation. This is a compiler/hardware co-design issue that predictor papers seldom report.
+
+\section[Loop structure]{Loop structure \evlabel{Measured}}\label{s5-8}
+
+52\% of dynamic conditionals are backward branches. A 156-bit loop predictor cuts MPKI by 30--43\% at every budget, which makes it the best bit-for-bit addition tested.
+
+\evlabel{Hypothesis} Cores with zero-overhead hardware loops (CORE-V on CV32E40P \cite{cv32e40p}) take many of these branches out of the stream entirely. A predictor's measured gain on such cores is probably smaller, and a loop predictor may be redundant there. Code built with hardware loops has not been traced.
+
+\section[Energy: bits read per prediction]{Energy: bits read per prediction \evlabel{Measured}}\label{s5-9}
+
+\begingroup\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{@{}lr@{}}
+\caption{Predictor bits read per prediction.}\label{t5-14}\\
+\toprule
+\textbf{Predictor} & \textbf{Bits read per prediction} \\
+\midrule
+\endfirsthead
+\multicolumn{2}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Predictor} & \textbf{Bits read per prediction} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+bimodal / gshare & 2 \\
+TAGE-lite, 64--256 B & 24 \\
+TAGE-lite, 1 KB & 38 \\
+TAGE-lite, 8 KB & 54 \\
+\end{longtable}
+\endgroup
+
+Energy-aware prediction is an established topic, covering confidence-based pipeline gating and predictor power reduction \cite{patmos2005gating}. Even so, most proposals report MPKI against storage without access energy. On a single-issue MCU, a predictor lookup happens on almost every fetch. A 19\texttimes{} difference in bits read can cancel a modest MPKI gain. \evlabel{Hypothesis} Gating the tagged tables off for branches that are hinted or confidently in a loop would save most of those reads. The simulator counts bits only and has no energy model.
+
+\section[Data-dependent residue]{Data-dependent residue \evlabel{Measured}}\label{s5-10}
+
+Six benchmarks stay at 12--28 MPKI even at 1 KB TAGE: aha-mont64, coremark, huffbench, qrduino, sglib, and xgboost. The hard-branch corrector (1,260 bits) gave mixed results (Table~\ref{t5-15}).
+
+\begingroup\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{@{}llr@{}}
+\caption{Effect of the 1,260-bit corrector by base predictor.}\label{t5-15}\\
+\toprule
+\textbf{Base predictor} & \textbf{Budget} & \textbf{Corrector effect} \\
+\midrule
+\endfirsthead
+\multicolumn{3}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Base predictor} & \textbf{Budget} & \textbf{Corrector effect} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+TAGE-lite & 256 B & +14\% (worse) \\
+TAGE-lite & 1--8 KB & \textminus{}4.2\% to \textminus{}0.5\% \\
+gshare & --- & \textminus{}12\% to \textminus{}16\% \\
+\end{longtable}
+\endgroup
+
+On the server side, bias-free history and Whisper-style hints were within noise, and 79\% of server mispredictions depend on loads with no predictable stride (Appendix~\ref{appA}). A larger or smarter corrector did not fix this residue in either the embedded or the server runs.
+
+\evlabel{Hypothesis} For these branches, removing them helps more than predicting them better. Candidates are if-conversion using RISC-V Zicond (\code{czero.\allowbreak{}eqz/\allowbreak{}nez}) and branchless library kernels. This lies outside the predictor and is seldom considered together with it. It is untested here and is proposed as experiment E9 (Section~\ref{s7-3}).
+
+\section{Factors from the literature}\label{s5-11}
+
+\subsection*{WCET analyzability \evlabel{Literature}}
+
+As summarised in Section~\ref{s2-4}, a separate body of real-time research models predictors for worst-case timing analysis: Chronos/IPET-based ILP models of bimodal and gshare \cite{lichronos}, Burgui\`ere and Rochange's work on modelling dynamic predictors \cite{burguiere2011wcet}, and Schoeberl's fully associative, tagged predictor for Patmos, which allows scope-based analysis at up to about 64 entries \cite{schoeberlpatmos}. Without such a model, a WCET tool must assume every branch is mispredicted, which is why hard real-time parts often stick with static prediction. Mainstream accuracy-oriented proposals almost never report whether they can be analysed.
+
+The results of this thesis point to a hint-heavy, history-light design as a natural compromise. Hinted branches are deterministic, and a loop predictor's behaviour can be bounded from trip counts. \evlabel{Hypothesis} No WCET tool has been run.
+
+\subsection*{Flash wait states and taken-branch bubbles \evlabel{Literature + assumed model}}
+
+On flash-based MCUs, a mispredicted or taken branch restarts a non-sequential flash fetch. The penalty grows with wait states (see Arm's Cortex-M3 branch-target-forwarding documentation \cite{cortexm3btf} and vendor flash/prefetch notes). Taken branches cost cycles even when predicted correctly: 2 or more cycles on Ibex \cite{ibexpipeline}, and 3 cycles (4 if misaligned) on CV32E40P \cite{cv32e40p}. A direction predictor without a BTB does nothing about those bubbles.
+
+The cycle model of this thesis is assumed, not measured on silicon: BTFN loses 6.4\%, 9.3\% or 25.5\% of cycles across the three core classes, against 1.6\%, 2.4\% or 7.5\% for a 1 KB TAGE (Table~\ref{t4-6}). The gap widens with penalty, so the right predictor size depends on the flash configuration, not just the core.
+
+\subsection*{Penalty that changes with clock frequency \evlabel{Hypothesis, not found in literature}}
+
+Flash wait states are set from clock frequency and voltage. When an MCU lowers its clock, wait states can drop to zero, and the mispredict penalty shrinks with them. A predictor could therefore be scaled down or gated off at low frequency, where it saves little time but still costs energy, and fully enabled at high frequency. No published work on this was found. It would need a cycle-and-energy model to test.

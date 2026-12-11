@@ -1,0 +1,79 @@
+\chapter{Full Per-Benchmark Results at 1 KB}\label{appB}
+
+Tables~\ref{tB-1} and \ref{tB-2} give the conditional MPKI of every benchmark at a 1 KB (8192-bit) budget, compiled at \code{-O2}. The original nine-column table is split into two for width; the benchmark order is the same in both. A \code{*} marks benchmarks whose profile input differs from the evaluation input. \evlabel{Measured}
+
+\begingroup\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{@{}lrrrrr@{}}
+\caption{Per-benchmark conditional MPKI at 1 KB: branch density, static and single-structure predictors.}\label{tB-1}\\
+\toprule
+\textbf{Benchmark} & \textbf{cond/KI} & \textbf{BTFN} & \textbf{bimodal} & \textbf{gshare} & \textbf{TAGE-lite} \\
+\midrule
+\endfirsthead
+\multicolumn{6}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Benchmark} & \textbf{cond/KI} & \textbf{BTFN} & \textbf{bimodal} & \textbf{gshare} & \textbf{TAGE-lite} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+aha-mont64 & 199 & 57.42 & 44.42 & 21.94 & 16.86 \\
+coremark* & 176 & 34.94 & 20.07 & 18.87 & 13.38 \\
+crc32* & 44 & 0.52 & 0.15 & 0.14 & 0.09 \\
+depthconv & 107 & 46.40 & 15.79 & 0.69 & 0.64 \\
+edn & 102 & 3.82 & 3.35 & 2.89 & 1.59 \\
+huffbench & 207 & 33.26 & 32.85 & 25.35 & 24.05 \\
+matmult-int* & 125 & 6.81 & 6.24 & 6.22 & 0.40 \\
+md5sum & 100 & 18.46 & 4.96 & 1.65 & 1.54 \\
+nettle-aes & 16 & 4.05 & 1.19 & 0.76 & 0.11 \\
+nettle-sha256 & 10 & 2.95 & 1.03 & 0.33 & 0.06 \\
+nsichneu & 344 & 83.78 & 3.65 & 12.54 & 0.24 \\
+picojpeg & 91 & 39.67 & 6.02 & 5.16 & 3.35 \\
+qrduino & 143 & 51.86 & 35.86 & 27.26 & 24.93 \\
+sglib-combined & 197 & 74.37 & 37.82 & 31.01 & 27.35 \\
+slre & 192 & 57.71 & 14.73 & 8.53 & 3.78 \\
+statemate & 94 & 47.47 & 4.72 & 4.69 & 0.60 \\
+tarfind* & 110 & 19.67 & 10.79 & 5.78 & 3.97 \\
+ud & 153 & 46.58 & 46.05 & 9.31 & 3.45 \\
+wikisort* & 84 & 18.17 & 7.67 & 7.39 & 6.94 \\
+xgboost & 119 & 37.98 & 36.43 & 28.49 & 27.86 \\
+\end{longtable}
+\endgroup
+
+\begingroup\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{@{}lrrrr@{}}
+\caption{Per-benchmark conditional MPKI at 1 KB: TAGE-lite with add-ons.}\label{tB-2}\\
+\toprule
+\textbf{Benchmark} & \textbf{TAGE+loop} & \textbf{TAGE+loop+hint} & \textbf{TAGE+bias} & \textbf{TAGE+corr} \\
+\midrule
+\endfirsthead
+\multicolumn{5}{@{}l}{\footnotesize\itshape Table \thetable\ (continued)}\\
+\toprule
+\textbf{Benchmark} & \textbf{TAGE+loop} & \textbf{TAGE+loop+hint} & \textbf{TAGE+bias} & \textbf{TAGE+corr} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+aha-mont64 & 17.63 & 17.90 & 17.52 & 16.07 \\
+coremark* & 12.34 & 12.25 & 14.23 & 13.77 \\
+crc32* & 0.08 & 0.08 & 0.09 & 0.09 \\
+depthconv & 0.04 & 0.04 & 0.64 & 0.64 \\
+edn & 0.31 & 0.52 & 1.59 & 1.57 \\
+huffbench & 21.79 & 22.60 & 24.05 & 23.33 \\
+matmult-int* & 0.06 & 0.12 & 0.40 & 0.39 \\
+md5sum & 1.49 & 1.54 & 1.54 & 1.57 \\
+nettle-aes & 0.06 & 0.11 & 0.11 & 0.11 \\
+nettle-sha256 & 0.03 & 0.06 & 0.06 & 0.06 \\
+nsichneu & 0.11 & 0.11 & 0.20 & 0.25 \\
+picojpeg & 3.48 & 3.20 & 3.42 & 3.37 \\
+qrduino & 24.35 & 24.35 & 25.02 & 25.25 \\
+sglib-combined & 27.47 & 27.51 & 27.33 & 28.24 \\
+slre & 4.01 & 4.00 & 3.81 & 3.11 \\
+statemate & 0.09 & 0.09 & 0.58 & 0.59 \\
+tarfind* & 3.74 & 3.72 & 4.17 & 3.91 \\
+ud & 2.16 & 2.16 & 3.01 & 1.72 \\
+wikisort* & 6.80 & 6.87 & 6.93 & 6.85 \\
+xgboost & 27.46 & 27.44 & 27.93 & 28.25 \\
+\end{longtable}
+\endgroup
+
+\tablenote{\code{*} = profile input differs from evaluation input. For the other 15 benchmarks the profile is the evaluation run itself, an upper bound for hints.}

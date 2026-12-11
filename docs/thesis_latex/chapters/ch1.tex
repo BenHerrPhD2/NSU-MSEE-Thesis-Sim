@@ -1,0 +1,68 @@
+\chapter{Introduction}\label{ch1}
+
+\section{Motivation}\label{s1-1}
+
+This thesis grew out of an earlier, server-class study, ``Beyond TAGE'', which evaluated new ideas against a 32--64 KB TAGE-SC-L-style direction predictor \cite{seznec2011tage,seznecbpresearch}. Its central result was negative. A sparse, confidence-gated corrector added to the large TAGE-style predictor gave no net gain on real programs, and neither bias-free history filtering nor Whisper-style offline hints moved the result beyond noise (Appendix~\ref{appA}). At large budgets, the mispredictions that remain are data-dependent and resist more history.
+
+Embedded cores change the problem. Predictor budgets are 100--1,000\texttimes{} smaller, mispredict penalties are 1--7 cycles instead of 15--20, and many cores ship no dynamic predictor at all. Timing predictability, energy, and code size (\code{-Os}) matter as much as average speed. The study was therefore rebuilt around those constraints. It uses 20 embedded benchmarks from Embench-IoT and CoreMark \cite{embench,coremark}, a RISC-V tracing path, and a simulator of embedded-sized predictors that charges every bit of state against the budget.
+
+A second motivation emerged after the main sweep. Predictor papers usually report accuracy against storage size, with warm tables and steady-state runs, on code compiled for speed. Embedded parts do not run that way. Their predictors lose state, run code compiled for size, and are judged on energy and worst-case timing. Most of the individual ideas relevant to these conditions have appeared somewhere in the literature. What is missing is an evaluation of them together, under conditions that are normal for embedded systems. The follow-up experiments in Chapter~\ref{ch5} address that gap.
+
+\section{Research questions}\label{s1-2}
+
+The thesis addresses the following questions. Each is answered only within the limits of functional trace simulation (Section~\ref{s6-4}).
+
+\begin{enumerate}
+  \item \textbf{RQ1 (storage).}
+Within 0 B -- 8 KB of direction-predictor storage, which predictor families and add-ons give the lowest misprediction rate per stored bit on embedded workloads?
+  \item \textbf{RQ2 (software assistance).}
+Do profile-guided static hint bits and software-assisted loop prediction substitute for, or add to, dynamic predictor storage?
+  \item \textbf{RQ3 (transfer of server ideas).}
+Does the sparse confidence-gated corrector from the server-class study (``Plan 1'') earn its storage at embedded budgets?
+  \item \textbf{RQ4 (operating conditions).}
+How do conditions that predictor studies usually omit change the ranking? These are predictor state loss, partial retention, sharing between RTOS tasks, compilation for size, and energy per lookup.
+  \item \textbf{RQ5 (requirements).}
+What capabilities and characteristics would an improved embedded branch predictor need, given the answers to RQ1--RQ4?
+\end{enumerate}
+
+\section{Contributions and main findings}\label{s1-3}
+
+All numbers below are simulated conditional-direction MPKI, geomean over 20 benchmarks unless noted. They come from the accompanying prototype (\code{branch\_\allowbreak{}predictor\_\allowbreak{}prototype}), using functional trace simulation, not RTL or silicon.
+
+\textbf{Main embedded sweep (Chapter~\ref{ch4}).}
+
+\begin{enumerate}
+  \item \textbf{Any dynamic predictor beats static prediction by a wide margin.}
+Backward-taken/forward-not-taken (BTFN) gives 20.7 MPKI; a 64-byte TAGE-lite gives 6.5; a 1 KB TAGE-lite gives 2.2. Not-taken (no predictor) gives 62.1.
+  \item \textbf{A small loop predictor is the best use of the next few bits.}
+Adding a 4-entry loop predictor (156 bits) cuts geomean MPKI by about 30--43\% at every budget from 64 B to 8 KB, for both gshare and TAGE-lite (16 of 20 benchmarks better at 1 KB with TAGE-lite).
+  \item \textbf{TAGE-lite is the right base from about 256 B upward.}
+At 1 KB it gives 2.20 MPKI against 5.16 for gshare and 8.32 for bimodal. Its cost is energy and lookup width: it reads 24--54 bits per prediction against 2 bits for bimodal/gshare.
+  \item \textbf{Profile-guided static hint bits matter only at the smallest budgets.}
+Hinting branches that are $\geq$99\% biased in a profile cuts MPKI by 29--34\% at 64 B but by about 1\% at 1 KB with TAGE-lite, and makes it 3.5\% worse at 8 KB. Hints are an alternative to storage, not an addition to a well-sized predictor.
+  \item \textbf{The Plan 1 corrector still does not earn its storage.}
+Scaled to 1,260 bits it is not usable at 64 B, hurts at 256 B (+14\% MPKI on TAGE-lite), and is within \textpm{}4\% of TAGE-lite at 1--8 KB, better on only 10--13 of 20 benchmarks. It helps gshare (\textminus{}12\% to \textminus{}16\% at 1--8 KB), but TAGE-lite+loop is better than gshare+corrector at the same budget.
+  \item \textbf{The cost of mispredictions depends mostly on pipeline depth.}
+Under an assumed linear CPI model, BTFN loses about 6\% of cycles on a 2--3-stage MCU and about 26\% on an 8--9-stage dual-issue core. A 1 KB TAGE-lite reduces those losses to 1.6\% and 7.5\%.
+\end{enumerate}
+
+\textbf{Overlooked factors and follow-up experiments (Chapter~\ref{ch5}).}
+
+\begin{enumerate}[start=7]
+  \item \textbf{Losing predictor state reverses the ranking (E6).}
+Resetting predictor state every 10K instructions, a stand-in for power-gated sleep or a task that evicts everything, takes the 1 KB TAGE-lite+loop from 1.26 to 6.22 MPKI (+394\%). A 64-byte predictor that uses static hints goes from 3.13 to 5.10 and now beats it. Hints stored in the instruction encoding survive any state loss.
+  \item \textbf{Retaining the 156-bit loop predictor recovers much of the damage (E7).}
+At 1 KB with a 10K flush, TAGE+loop improves from 6.22 to 4.39 MPKI. TAGE + bias hints + hardware loop, with the loop retained, reaches 2.69, the best flushed result of any configuration. On the seeded subset (honest profile), retaining the loop predictor recovers 70\% of the loss (2.46 $\rightarrow$ 1.49; warm 1.08).
+  \item \textbf{The loss is in the learned tables, not in the history register (E7b).}
+Keeping the global history register adds nothing (4.37 vs 4.39). A separate seed bimodal is a negative result. Keeping the base bimodal raises recovery from 37\% to 62\%, and keeping the tagged tables raises it to 89\%. At 64 B, keeping the whole 506-bit predictor recovers 98\%.
+  \item \textbf{Retention survives RTOS switching only if the loop predictor is saved per task (E8).}
+With a TAGE flush at every 10K/10K switch, a shared retained loop gives 5.73 MPKI and keeps 27\% of the benefit, while a per-task saved loop gives 4.40, matching E7's 4.39. Without flushes, sharing the predictor with another task costs +43\% at 1 KB, against +394\% for a full flush.
+  \item \textbf{A large share of mispredictions is not a predictor problem.}
+Six of 20 benchmarks keep 12--28 MPKI even with a 1 KB TAGE-lite. Removing those branches (if-conversion, Zicond) is the likelier fix. That is a hypothesis this thesis has not tested.
+\end{enumerate}
+
+The main methodological contribution is a recommendation: evaluate any embedded predictor on four axes, not one. They are MPKI per stored bit, MPKI under state loss, the result at \code{-O2} and at \code{-Os}, and bits read per prediction. Under that view, the research priority shifts from ``new information for TAGE'' (server) to \textbf{loop structure, storage efficiency, and robustness to state loss} (embedded).
+
+\section{Thesis outline}\label{s1-4}
+
+Chapter~\ref{ch2} reviews direction prediction, explains why the embedded setting differs from the server setting, surveys the branch handling of documented embedded cores, and summarises related work on context switches, worst-case execution time (WCET), energy, hints, and flash timing. Chapter~\ref{ch3} describes the method: workloads, RISC-V tracing, the \code{embsim} simulator and its budget rule, static hints, metrics, the assumed cycle model, and the simulator extensions used by the follow-up experiments. Chapter~\ref{ch4} presents the main embedded sweep. Chapter~\ref{ch5} presents the follow-up experiments on state loss (E6), partial retention (E7), two-task RTOS sharing (E8), and what to retain (E7b), together with the remaining overlooked factors. Chapter~\ref{ch6} discusses the findings, sets out the capabilities an improved embedded predictor would need, relates the results to the server-class study, and states the limitations and threats to validity. Chapter~\ref{ch7} concludes and lists the experiments not yet run. The appendices give the server-class results, the full per-benchmark table at 1 KB, and the reproduction scripts and artefacts.

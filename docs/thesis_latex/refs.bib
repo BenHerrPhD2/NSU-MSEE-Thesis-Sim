@@ -1,0 +1,173 @@
+% IEEE-style bibliography for the thesis (compile with IEEEtran.bst, unsorted = order of first citation).
+% Only details present in the study's source notes are given; missing fields are omitted, not reconstructed.
+
+@inproceedings{seznec2011tage,
+  author    = {A. Seznec},
+  title     = {A new case for the {TAGE} branch predictor},
+  booktitle = {Proc. {MICRO}},
+  year      = {2011},
+  url       = {https://www.cs.cmu.edu/~18742/papers/Seznec2011.pdf}
+}
+
+@misc{seznecbpresearch,
+  author = {A. Seznec},
+  title  = {Branch prediction research ({TAGE}, loop predictor, {TAGE-SC-L})},
+  url    = {https://team.inria.fr/pacap/members/andre-seznec/branch-prediction-research/}
+}
+
+@misc{embench,
+  author = {{Embench}},
+  title  = {{Embench-IoT} benchmark suite},
+  url    = {https://github.com/embench/embench-iot}
+}
+
+@misc{coremark,
+  author = {{EEMBC}},
+  title  = {{CoreMark}},
+  url    = {https://github.com/eembc/coremark}
+}
+
+@misc{ibexintegration,
+  author = {{lowRISC}},
+  title  = {Ibex documentation---Core integration (Parameters: {BranchPredictor})},
+  url    = {https://ibex-core.readthedocs.io/en/latest/02_user/integration.html}
+}
+
+@misc{ibexpipeline,
+  author = {{lowRISC}},
+  title  = {Ibex documentation---Pipeline details},
+  url    = {https://ibex-core.readthedocs.io/en/latest/03_reference/pipeline_details.html}
+}
+
+@misc{cv32e40p,
+  author = {{OpenHW Group}},
+  title  = {{CV32E40P} user manual---Pipeline details (and {CORE-V} hardware loops)},
+  url    = {https://docs.openhwgroup.org/projects/cv32e40p-user-manual/en/latest/pipeline.html}
+}
+
+@misc{cortexm4ds,
+  author = {{Arm}},
+  title  = {{Cortex-M4} processor datasheet},
+  url    = {https://www.arm.com/-/media/Arm%20Developer%20Community/PDF/Processor%20Datasheets/Arm%20Cortex-M4%20Processor%20Datasheet.pdf}
+}
+
+@misc{fe310,
+  author = {{SiFive}},
+  title  = {{FE310-G002} preliminary datasheet},
+  note   = {Sec. 3.2 ({E31} Core Complex)},
+  url    = {https://pages.hmc.edu/harris/class/e85/fe310-g002-ds.pdf}
+}
+
+@misc{cortexm7prefetch,
+  author = {{Arm}},
+  title  = {{Cortex-M7} processor technical reference manual ({DDI} 0489{F})---Prefetch unit},
+  url    = {https://support.arm.com/documentation/ddi0489/f/introduction/component-blocks/prefetch-unit}
+}
+
+@misc{cortexm7actlr,
+  author = {{Arm}},
+  title  = {{Cortex-M7} technical reference manual---Auxiliary control register},
+  url    = {https://support.arm.com/documentation/ddi0489/f/system-control/register-descriptions/auxiliary-control-register}
+}
+
+@misc{veereh1,
+  author = {{CHIPS Alliance}},
+  title  = {{Cores-VeeR-EH1} ({RTL} and veer.config)},
+  url    = {https://github.com/chipsalliance/Cores-VeeR-EH1}
+}
+
+@misc{swerveh1prm,
+  author = {{Western Digital}},
+  title  = {{RISC-V} {SweRV} {EH1} programmer's reference manual},
+  url    = {https://raw.githubusercontent.com/westerndigitalcorporation/swerv_eh1/d9204cf238aeb98996ad1f95c173eca2c3b91d1f/docs/RISC-V_SweRV_EH1_PRM.pdf}
+}
+
+@misc{cva6params,
+  author = {{OpenHW Group}},
+  title  = {{CVA6} user manual---Parameters and configuration},
+  url    = {https://docs.openhwgroup.org/projects/cva6-user-manual/01_cva6_user/Parameters_Configuration.html}
+}
+
+@misc{cva6configpkg,
+  author = {{OpenHW Group}},
+  title  = {{CVA6} cv64a6\_imafdch\_sv39\_config\_pkg.sv},
+  url    = {https://github.com/openhwgroup/cva6/blob/master/core/include/cv64a6_imafdch_sv39_config_pkg.sv}
+}
+
+@misc{cva6bht,
+  author = {{OpenHW Group}},
+  title  = {{CVA6} frontend bht.sv},
+  url    = {https://github.com/openhwgroup/cva6/blob/master/core/frontend/bht.sv}
+}
+
+@inproceedings{vuciniarski2003ctxsw,
+  author    = {Vuciniarski and others},
+  title     = {Context-switch effects on branch prediction},
+  booktitle = {Proc. {ICCD}},
+  year      = {2003},
+  url       = {https://ics.uci.edu/~alexvuci/Papers/iccd03.pdf}
+}
+
+@misc{csaf2018,
+  title = {{CSAF}: Context-switch accuracy framework},
+  year  = {2018},
+  url   = {https://arxiv.org/html/1805.00585}
+}
+
+@misc{opts2002,
+  title = {{OPTS}: Predictor table switching},
+  year  = {2002},
+  url   = {https://www.sciencedirect.com/science/article/abs/pii/S0141933102000418}
+}
+
+@misc{schoeberlpatmos,
+  author = {Schoeberl and others},
+  title  = {Time-predictable branch prediction ({Patmos})},
+  url    = {https://www.jopdesign.com/doc/branchpred.pdf}
+}
+
+@inproceedings{burguiere2011wcet,
+  author    = {Burgui{\`e}re and Rochange},
+  title     = {Modelling dynamic predictors for {WCET}},
+  booktitle = {Proc. {RTNS}},
+  year      = {2011},
+  url       = {https://irit.fr/publis/TRACES/12716_rtns2011.pdf}
+}
+
+@misc{lichronos,
+  author = {Li and Mitra and Roychoudhury},
+  title  = {{WCET} with branch prediction ({Chronos})},
+  url    = {https://comp.nus.edu.sg/~abhik/pdf/wcet02.pdf}
+}
+
+@inproceedings{patmos2005gating,
+  title     = {Low-overhead confidence estimation for embedded pipeline gating},
+  booktitle = {Proc. {PATMOS}},
+  year      = {2005},
+  url       = {https://www.ece.uvic.ca/~amiralib/publications/PATMOS2005.pdf}
+}
+
+@phdthesis{hicks2010bias,
+  author = {Hicks},
+  title  = {Adaptive branch bias measurement},
+  year   = {2010},
+  url    = {https://uhra.herts.ac.uk/id/eprint/16385/}
+}
+
+@misc{cortexm3btf,
+  author = {{Arm}},
+  title  = {{Cortex-M3} technical reference manual---Branch target forwarding},
+  url    = {https://support.arm.com/documentation/ddi0337/e/Introduction/Branch-target-forwarding}
+}
+
+@inproceedings{norcas2026subkb,
+  title     = {Sub-{KB} predictor exploration on {CVA6S+}},
+  booktitle = {Proc. {NORCAS}},
+  year      = {2026},
+  doi       = {10.1109/norcas71164.2026.11791012}
+}
+
+@misc{riscvunpriv,
+  title = {{RISC-V} unprivileged {ISA} (static prediction convention)},
+  url   = {https://docs.riscv.org/reference/isa/v20260120/unpriv/rv32.html}
+}

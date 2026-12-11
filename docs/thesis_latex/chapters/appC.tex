@@ -1,0 +1,109 @@
+\chapter{Reproduction and Artefacts}\label{appC}
+
+All code and results are in the prototype repository at \code{/\allowbreak{}home/\allowbreak{}ubuntu/\allowbreak{}branch\_\allowbreak{}predictor\_\allowbreak{}prototype}.
+
+\subsection*{Main embedded sweep (Chapter 4)}
+
+\begin{verbatim}
+scripts/build_embedded.sh
+scripts/gen_embedded_traces.sh
+make bin/embsim
+python3 scripts/exp_embedded.py
+\end{verbatim}
+
+The simulator source is \code{src/\allowbreak{}embsim.\allowbreak{}cc}. Results are in \code{results/\allowbreak{}embedded\_\allowbreak{}summary.\allowbreak{}md} and \code{results/\allowbreak{}embedded\_\allowbreak{}raw.\allowbreak{}csv}, together with the two figure files \code{embedded\_\allowbreak{}mpki\_\allowbreak{}vs\_\allowbreak{}budget.\allowbreak{}png} (Figure~\ref{f4-1}) and \code{embedded\_\allowbreak{}per\_\allowbreak{}bench\_\allowbreak{}1kb.\allowbreak{}png} (Figure~\ref{f4-2}).
+
+\subsection*{Follow-up experiments (Chapter 5)}
+
+\begin{itemize}
+  \item Scripts:
+
+\code{scripts/\allowbreak{}exp\_\allowbreak{}flush.\allowbreak{}py}
+(E6),
+
+\code{scripts/\allowbreak{}exp\_\allowbreak{}retain.\allowbreak{}py}
+(E7),
+
+\code{scripts/\allowbreak{}exp\_\allowbreak{}retain2.\allowbreak{}py}
+(E7b),
+
+\code{scripts/\allowbreak{}exp\_\allowbreak{}mt.\allowbreak{}py}
+(E8).
+  \item Results:
+
+\code{results/\allowbreak{}flush\_\allowbreak{}*}
+,
+
+\code{results/\allowbreak{}retain\_\allowbreak{}*}
+,
+
+\code{results/\allowbreak{}retain2\_\allowbreak{}*}
+,
+
+\code{results/\allowbreak{}mt\_\allowbreak{}*}
+, with summaries
+
+\code{flush\_\allowbreak{}summary.\allowbreak{}md}
+,
+
+\code{retain\_\allowbreak{}summary.\allowbreak{}md}
+,
+
+\code{retain2\_\allowbreak{}summary.\allowbreak{}md}
+and
+
+\code{mt\_\allowbreak{}summary.\allowbreak{}md}
+.
+\end{itemize}
+
+\subsection*{Version control}
+
+The follow-up work is committed in the prototype repository as commit \code{2ffaab8} (on top of the embedded-revamp commit \code{1f49ec9}). It contains:
+
+\begin{itemize}
+  \item the
+
+\code{flush}
+and
+
+\code{retain=\allowbreak{}loop}
+options, and the two-task mode (
+
+\code{--other}
+,
+
+\code{--other-profile}
+,
+
+\code{--mt QA,\allowbreak{}QB,\allowbreak{}CTX}
+);
+  \item the E7b options
+
+\code{retain=\allowbreak{}loop+hist+bim+tagged}
+and
+
+\code{rbim=\allowbreak{}N}
+;
+  \item \code{scripts/\allowbreak{}exp\_\allowbreak{}flush.\allowbreak{}py}
+,
+
+\code{scripts/\allowbreak{}exp\_\allowbreak{}retain.\allowbreak{}py}
+,
+
+\code{scripts/\allowbreak{}exp\_\allowbreak{}retain2.\allowbreak{}py}
+,
+
+\code{scripts/\allowbreak{}exp\_\allowbreak{}mt.\allowbreak{}py}
+;
+  \item \code{results/\allowbreak{}flush\_\allowbreak{}*}
+,
+
+\code{results/\allowbreak{}retain\_\allowbreak{}*}
+,
+
+\code{results/\allowbreak{}retain2\_\allowbreak{}*}
+,
+
+\code{results/\allowbreak{}mt\_\allowbreak{}*}
+.
+\end{itemize}
